@@ -157,7 +157,7 @@ export function TransferiseLocationAutocomplete<
         aria-autocomplete="list"
         aria-expanded={show}
         aria-controls={id + "-list"}
-        aria-describedby={id + "-selection"}
+        aria-describedby={selected ? id + "-selection" : undefined}
         aria-busy={loading}
         aria-activedescendant={
           show && active >= 0 && matches[active] ? id + "-option-" + active : undefined
@@ -190,20 +190,11 @@ export function TransferiseLocationAutocomplete<
           } else if (event.key === "Enter" && !selected) event.preventDefault();
         }}
       />
-      <p
-        id={id + "-selection"}
-        className={
-          "flex items-center gap-1 text-xs " + (selected ? "text-teal" : "text-muted-foreground")
-        }
-      >
-        {selected ? (
-          <>
-            <MapPin className="size-3.5" aria-hidden /> Selected: {selected.label}
-          </>
-        ) : (
-          "Choose a location from the suggestions."
-        )}
-      </p>
+      {selected && (
+        <p id={id + "-selection"} className="flex items-center gap-1 text-xs text-teal">
+          <MapPin className="size-3.5" aria-hidden /> Selected: {selected.label}
+        </p>
+      )}
       {show && (
         <div className="absolute z-30 w-full rounded-lg border bg-card p-1.5 shadow-lg">
           <ul
@@ -237,34 +228,36 @@ export function TransferiseLocationAutocomplete<
               </li>
             ))}
           </ul>
-          <p role="status" className="px-2 py-1 text-xs text-muted-foreground">
-            {error
-              ? error.code === "authentication_required"
-                ? "Preview session expired. Sign in again."
-                : error.code === "rate_limited"
-                  ? "Location search limit reached. Pause before trying again."
-                  : error.providerCode === "q_too_short"
-                    ? "Keep typing. Transferise needs a longer search."
-                    : "Provider location search is temporarily unavailable."
-              : loading || awaitingResponse
-                ? `Searching ${providerLabel} locations…`
-                : matches.length
-                  ? "Select a matching location."
-                  : minCharacters === 1 && query.length === 1
-                    ? "Keep typing to search more provider locations."
-                    : query.length < minCharacters
-                      ? `Type at least ${minCharacters} characters to search ${providerLabel}.`
-                      : query.length === TRANSFERISE_AUTOCOMPLETE_MIN
-                        ? "No suggestions yet. Keep typing the location name."
-                        : `No matching locations returned by ${providerLabel}.`}
-            {error && diagnostics && (
-              <span className="block">
-                Diagnostic: <code>{error.code}</code>
-                {error.httpStatus != null ? ` · HTTP ${error.httpStatus}` : ""}
-                {error.providerCode ? ` · ${error.providerCode}` : ""}
-              </span>
-            )}
-          </p>
+          {(error || loading || awaitingResponse || matches.length === 0) && (
+            <p role="status" className="px-2 py-1 text-xs text-muted-foreground">
+              {error
+                ? error.code === "authentication_required"
+                  ? "Preview session expired. Sign in again."
+                  : error.code === "rate_limited"
+                    ? "Location search limit reached. Pause before trying again."
+                    : error.providerCode === "q_too_short"
+                      ? "Keep typing. Transferise needs a longer search."
+                      : "Provider location search is temporarily unavailable."
+                : loading || awaitingResponse
+                  ? `Searching ${providerLabel} locations…`
+                  : matches.length
+                    ? "Select a matching location."
+                    : minCharacters === 1 && query.length === 1
+                      ? "Keep typing to search more provider locations."
+                      : query.length < minCharacters
+                        ? `Type at least ${minCharacters} characters to search ${providerLabel}.`
+                        : query.length === TRANSFERISE_AUTOCOMPLETE_MIN
+                          ? "No suggestions yet. Keep typing the location name."
+                          : `No matching locations returned by ${providerLabel}.`}
+              {error && diagnostics && (
+                <span className="block">
+                  Diagnostic: <code>{error.code}</code>
+                  {error.httpStatus != null ? ` · HTTP ${error.httpStatus}` : ""}
+                  {error.providerCode ? ` · ${error.providerCode}` : ""}
+                </span>
+              )}
+            </p>
+          )}
         </div>
       )}
     </div>

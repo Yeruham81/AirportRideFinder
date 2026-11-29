@@ -80,8 +80,7 @@ function Index() {
             Search, compare and book
           </h2>
           <p className="mt-2 text-sm text-muted-foreground">
-            Live offers from Transferise and Alps2Alps. Available providers depend on your route and
-            travel details.
+            Available providers depend on your route and travel details.
           </p>
         </div>
         <ul className="mt-6 grid gap-4 sm:grid-cols-3">

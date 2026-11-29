@@ -258,15 +258,15 @@ export function LiveSearchForm({
           </div>
         </details>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-xs text-muted-foreground">
-            {from?.timeZone
-              ? `Pickup times are local · ${from.timeZone.replaceAll("_", " ")}`
-              : "Choose pickup and destination from the suggestions."}
-          </p>
+          {from?.timeZone && (
+            <p className="text-xs text-muted-foreground">
+              Pickup times are local · {from.timeZone.replaceAll("_", " ")}
+            </p>
+          )}
           <button
             type="submit"
             disabled={!from || !to || !timeZone || from.id === to.id || busy}
-            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary px-6 text-sm font-bold text-primary-foreground disabled:opacity-50 sm:w-auto"
+            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary px-6 text-sm font-bold text-primary-foreground disabled:opacity-50 sm:ml-auto sm:w-auto"
           >
             <Search className="size-4" aria-hidden />{" "}
             {busy ? "Opening search…" : "Search transfers"}

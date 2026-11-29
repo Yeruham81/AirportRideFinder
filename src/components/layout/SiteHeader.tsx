@@ -12,7 +12,9 @@ export function SiteHeader() {
           </span>
           <span className="leading-tight">
             <span className="block font-display text-xl font-extrabold tracking-tight text-foreground">
-              Airport<span className="text-primary">RideFinder</span>
+              <span className="text-black">Airport</span>
+              <span className="text-blue-600">Ride</span>
+              <span className="text-green-600">Finder</span>
             </span>
             <span className="hidden text-xs text-muted-foreground sm:block">
               {COPY.brandTagline}
