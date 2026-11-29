@@ -44,7 +44,11 @@ const PROVIDER_RULES: Record<string, Record<string, VehicleCategory>> = {
     "mercedes vito vip": "minivan",
     "mercedes sprinter": "minibus",
   },
-  alps2alps: { "standard minivan": "minivan" },
+  alps2alps: {
+    "standard minivan": "minivan",
+    "standard xl minivan": "minivan",
+    "premium minivan": "minivan",
+  },
   skyshuttle: { "people carrier": "minivan", "saloon (standard)": "standard_sedan" },
   aeroride: { "sedan · standard": "standard_sedan", "van (up to 6)": "minivan" },
   transfernest: { "private car": "standard_sedan", "family van": "minivan" },
