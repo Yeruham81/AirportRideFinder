@@ -16,6 +16,7 @@ import { Route as GettransferProductionPreviewRouteImport } from './routes/gettr
 import { Route as IntuiPreviewRouteImport } from './routes/intui-preview'
 import { Route as SearchRouteImport } from './routes/search'
 import { Route as TransferisePreviewRouteImport } from './routes/transferise-preview'
+import { Route as TransferiseProductionPreviewRouteImport } from './routes/transferise-production-preview'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -53,6 +54,12 @@ const TransferisePreviewRoute = TransferisePreviewRouteImport.update({
   path: '/transferise-preview',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TransferiseProductionPreviewRoute =
+  TransferiseProductionPreviewRouteImport.update({
+    id: '/transferise-production-preview',
+    path: '/transferise-production-preview',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -62,6 +69,7 @@ export interface FileRoutesByFullPath {
   '/intui-preview': typeof IntuiPreviewRoute
   '/search': typeof SearchRoute
   '/transferise-preview': typeof TransferisePreviewRoute
+  '/transferise-production-preview': typeof TransferiseProductionPreviewRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -71,6 +79,7 @@ export interface FileRoutesByTo {
   '/intui-preview': typeof IntuiPreviewRoute
   '/search': typeof SearchRoute
   '/transferise-preview': typeof TransferisePreviewRoute
+  '/transferise-production-preview': typeof TransferiseProductionPreviewRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -81,6 +90,7 @@ export interface FileRoutesById {
   '/intui-preview': typeof IntuiPreviewRoute
   '/search': typeof SearchRoute
   '/transferise-preview': typeof TransferisePreviewRoute
+  '/transferise-production-preview': typeof TransferiseProductionPreviewRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -92,6 +102,7 @@ export interface FileRouteTypes {
     | '/intui-preview'
     | '/search'
     | '/transferise-preview'
+    | '/transferise-production-preview'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -101,6 +112,7 @@ export interface FileRouteTypes {
     | '/intui-preview'
     | '/search'
     | '/transferise-preview'
+    | '/transferise-production-preview'
   id:
     | '__root__'
     | '/'
@@ -110,6 +122,7 @@ export interface FileRouteTypes {
     | '/intui-preview'
     | '/search'
     | '/transferise-preview'
+    | '/transferise-production-preview'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -120,6 +133,7 @@ export interface RootRouteChildren {
   IntuiPreviewRoute: typeof IntuiPreviewRoute
   SearchRoute: typeof SearchRoute
   TransferisePreviewRoute: typeof TransferisePreviewRoute
+  TransferiseProductionPreviewRoute: typeof TransferiseProductionPreviewRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -173,6 +187,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TransferisePreviewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/transferise-production-preview': {
+      id: '/transferise-production-preview'
+      path: '/transferise-production-preview'
+      fullPath: '/transferise-production-preview'
+      preLoaderRoute: typeof TransferiseProductionPreviewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -184,6 +205,7 @@ const rootRouteChildren: RootRouteChildren = {
   IntuiPreviewRoute: IntuiPreviewRoute,
   SearchRoute: SearchRoute,
   TransferisePreviewRoute: TransferisePreviewRoute,
+  TransferiseProductionPreviewRoute: TransferiseProductionPreviewRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

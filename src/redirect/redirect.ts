@@ -1,6 +1,19 @@
 import type { NormalizedTransferOffer } from "@/domain/types";
 import { ALPS_QUOTE_MAX_AGE_MS, isAlpsBookingUrl } from "@/providers/alps2alps/booking-link";
 
+import {
+  safeTransferiseProductionLink,
+  TRANSFERISE_QUOTE_MAX_AGE_MS,
+} from "@/providers/transferise/production";
+
+export interface TransferiseReferralOffer {
+  source: "transferise_live";
+  providerId: "transferise";
+  actionable: boolean;
+  bookingUrl: string | null;
+  quotedAt: number;
+}
+
 export interface LiveReferralOffer {
   source: "public_live";
   providerId: "alps2alps";
@@ -21,16 +34,42 @@ export type BookingLinkResolution =
   | { kind: "unavailable"; reason: string };
 
 export async function resolveBookingLink(
-  offer: NormalizedTransferOffer | LiveReferralOffer,
+  offer: NormalizedTransferOffer | LiveReferralOffer | TransferiseReferralOffer,
 ): Promise<BookingLinkResolution> {
+  if (offer.source === "transferise_live") {
+    const url = safeTransferiseProductionLink(offer.bookingUrl);
+    if (!offer.actionable || !url)
+      return { kind: "unavailable", reason: "No verified Transferise partner link was returned." };
+    const now = Date.now();
+    if (
+      !Number.isFinite(offer.quotedAt) ||
+      offer.quotedAt > now ||
+      now - offer.quotedAt >= TRANSFERISE_QUOTE_MAX_AGE_MS
+    )
+      return { kind: "unavailable", reason: "Refresh prices to continue to Transferise." };
+    return {
+      kind: "url",
+      url,
+      expiresAt: new Date(offer.quotedAt + TRANSFERISE_QUOTE_MAX_AGE_MS).toISOString(),
+    };
+  }
   if (offer.source === "public_live") {
     if (!offer.actionable || !isAlpsBookingUrl(offer.bookingUrl))
       return { kind: "unavailable", reason: "Supplier booking link unavailable." };
     const now = Date.now();
-    if (!Number.isFinite(offer.quotedAt) || !Number.isFinite(offer.expiresAt) ||
-      offer.quotedAt > now || offer.expiresAt <= now || offer.expiresAt - offer.quotedAt > ALPS_QUOTE_MAX_AGE_MS)
+    if (
+      !Number.isFinite(offer.quotedAt) ||
+      !Number.isFinite(offer.expiresAt) ||
+      offer.quotedAt > now ||
+      offer.expiresAt <= now ||
+      offer.expiresAt - offer.quotedAt > ALPS_QUOTE_MAX_AGE_MS
+    )
       return { kind: "unavailable", reason: "Refresh prices to continue booking." };
-    return { kind: "url", url: offer.bookingUrl, expiresAt: new Date(offer.expiresAt).toISOString() };
+    return {
+      kind: "url",
+      url: offer.bookingUrl,
+      expiresAt: new Date(offer.expiresAt).toISOString(),
+    };
   }
   if (offer.source === "mock" || !offer.actionable) {
     return {
