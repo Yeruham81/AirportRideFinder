@@ -6,27 +6,35 @@ import { formatMoney } from "@/domain/money";
 import { defaultPickupDate } from "@/domain/time";
 import { GETTRANSFER_PREVIEW_ROUTES } from "@/providers/gettransfer/preview-query";
 import {
-  getGetTransferProductionPreviewStatus, unlockGetTransferProductionPreview,
-  lockGetTransferProductionPreview, searchGetTransferProductionPreview,
+  getGetTransferProductionPreviewStatus,
+  unlockGetTransferProductionPreview,
+  lockGetTransferProductionPreview,
+  searchGetTransferProductionPreview,
 } from "@/search/gettransfer-production-preview.functions";
 
 export const Route = createFileRoute("/gettransfer-production-preview")({
   loader: async () => getGetTransferProductionPreviewStatus(),
-  head: () => ({ meta: [
-    { title: "GetTransfer production diagnostic — AirportRideFinder" },
-    { name: "robots", content: "noindex, nofollow" },
-    { name: "description", content: "Private, read-only GetTransfer production price diagnostic." },
-  ] }),
+  head: () => ({
+    meta: [
+      { title: "GetTransfer production diagnostic — AirportRideFinder" },
+      { name: "robots", content: "noindex, nofollow" },
+      {
+        name: "description",
+        content: "Private, read-only GetTransfer production price diagnostic.",
+      },
+    ],
+  }),
   component: ProductionPreview,
 });
 
-type SearchResult = Awaited<ReturnType<typeof searchGetTransferProductionPreview>> |
-  { kind: "request_failed" };
+type SearchResult =
+  Awaited<ReturnType<typeof searchGetTransferProductionPreview>> | { kind: "request_failed" };
 
 const ERRORS: Record<string, string> = {
   missing_token: "Production token is missing on the server.",
   unauthorized: "GetTransfer rejected the production token (401).",
-  forbidden: "The production endpoint returned HTTP 403. This may be a GetTransfer account permission or an edge security restriction.",
+  forbidden:
+    "The production endpoint returned HTTP 403. This may be a GetTransfer account permission or an edge security restriction.",
   rate_limited: "GetTransfer returned HTTP 429.",
   http_error: "GetTransfer returned an unexpected HTTP response.",
   malformed_response: "GetTransfer returned an unrecognized response.",
@@ -53,7 +61,8 @@ function ProductionPreview() {
   const [time, setTime] = useState("14:00");
   const [passengers, setPassengers] = useState(2);
   const [result, setResult] = useState<SearchResult | null>(null);
-  const field = "mt-1 block h-11 w-full rounded-lg border border-input bg-white px-3 text-sm text-foreground";
+  const field =
+    "mt-1 block h-11 w-full rounded-lg border border-input bg-white px-3 text-sm text-foreground";
   const selected = GETTRANSFER_PREVIEW_ROUTES.find((r) => r.id === routeId)!;
 
   async function signIn(event: FormEvent<HTMLFormElement>) {
@@ -65,9 +74,12 @@ function ProductionPreview() {
       const response = await unlockGetTransferProductionPreview({ data: { password } });
       setPassword("");
       if (response.kind === "authenticated") await router.invalidate();
-      else setFeedback(response.kind === "rate_limited"
-        ? "Too many login attempts. Try again later."
-        : "Access denied or preview unavailable.");
+      else
+        setFeedback(
+          response.kind === "rate_limited"
+            ? "Too many login attempts. Try again later."
+            : "Access denied or preview unavailable.",
+        );
     } catch {
       setFeedback("The private preview login could not be completed.");
     } finally {
@@ -93,9 +105,11 @@ function ProductionPreview() {
     setResult(null);
     setPending(true);
     try {
-      setResult(await searchGetTransferProductionPreview({
-        data: { routeId, date, time, passengers },
-      }));
+      setResult(
+        await searchGetTransferProductionPreview({
+          data: { routeId, date, time, passengers },
+        }),
+      );
     } catch {
       setResult({ kind: "request_failed" });
     } finally {
@@ -106,12 +120,16 @@ function ProductionPreview() {
   return (
     <main className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-6">
       <header className="rounded-2xl border border-sky-100 bg-gradient-to-r from-sky-50 via-white to-teal-soft/40 p-6 shadow-card">
-        <p className="text-xs font-bold uppercase tracking-wider text-teal">Restricted integration test · GetTransfer · Production</p>
-        <h1 className="mt-2 font-display text-2xl font-extrabold">GetTransfer — live API price diagnostics</h1>
+        <p className="text-xs font-bold uppercase tracking-wider text-teal">
+          Restricted integration test · GetTransfer · Production
+        </p>
+        <h1 className="mt-2 font-display text-2xl font-extrabold">
+          GetTransfer — live API price diagnostics
+        </h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Read-only results from the production API for integration verification.
-          Minimum prices are marketing indications, not guaranteed bookable fares.
-          No bookings, payments, customer redirects or public comparison are enabled.
+          Read-only results from the production API for integration verification. Minimum prices are
+          marketing indications, not guaranteed bookable fares. No bookings, payments, customer
+          redirects or public comparison are enabled.
         </p>
       </header>
 
@@ -124,77 +142,139 @@ function ProductionPreview() {
       )}
 
       {state.kind === "authentication_required" && (
-        <form onSubmit={(event) => void signIn(event)} className="space-y-3 rounded-xl border bg-card p-5">
+        <form
+          onSubmit={(event) => void signIn(event)}
+          className="space-y-3 rounded-xl border bg-card p-5"
+        >
           <h2 className="flex items-center gap-2 font-display text-lg font-bold">
             <KeyRound className="size-5" aria-hidden /> Private preview login
           </h2>
           <p className="text-sm text-muted-foreground">
-            Sign in using the existing private preview password. A live API request is sent only after you search.
+            Sign in using the existing private preview password. A live API request is sent only
+            after you search.
           </p>
           <label className="block text-sm font-semibold" htmlFor="gettransfer-production-password">
             Access password
           </label>
-          <input id="gettransfer-production-password" type="password" autoComplete="current-password"
-            maxLength={512} required value={password}
-            onChange={(event) => setPassword(event.target.value)} className={field} />
-          <button type="submit" disabled={busy || !password}
-            className="rounded-lg bg-primary px-5 py-2.5 text-sm font-bold text-primary-foreground disabled:opacity-50">
+          <input
+            id="gettransfer-production-password"
+            type="password"
+            autoComplete="current-password"
+            maxLength={512}
+            required
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            className={field}
+          />
+          <button
+            type="submit"
+            disabled={busy || !password}
+            className="rounded-lg bg-primary px-5 py-2.5 text-sm font-bold text-primary-foreground disabled:opacity-50"
+          >
             {busy ? "Checking…" : "Unlock production preview"}
           </button>
         </form>
       )}
-      {feedback && <p role="alert" className="text-sm text-destructive">{feedback}</p>}
+      {feedback && (
+        <p role="alert" className="text-sm text-destructive">
+          {feedback}
+        </p>
+      )}
 
       {state.kind === "authenticated" && (
         <>
           <div className="flex justify-end">
-            <button type="button" disabled={busy || pending} onClick={() => void signOut()}
-              className="inline-flex items-center gap-2 text-sm font-semibold text-primary underline">
+            <button
+              type="button"
+              disabled={busy || pending}
+              onClick={() => void signOut()}
+              className="inline-flex items-center gap-2 text-sm font-semibold text-primary underline"
+            >
               <Lock className="size-4" aria-hidden /> Lock preview
             </button>
           </div>
-          <form onSubmit={(event) => void search(event)} className="space-y-4 rounded-xl border bg-card p-5">
-            <h2 className="font-display text-lg font-bold">One-way airport transfer — production test</h2>
+          <form
+            onSubmit={(event) => void search(event)}
+            className="space-y-4 rounded-xl border bg-card p-5"
+          >
+            <h2 className="font-display text-lg font-bold">
+              One-way airport transfer — production test
+            </h2>
             <p className="text-xs text-muted-foreground">
-              Three predefined routes only. Pickup time is local to the airport and must be at least 6 hours ahead.
+              Three predefined routes only. Pickup time is local to the airport and must be at least
+              6 hours ahead.
             </p>
             <label className="block text-sm font-semibold">
               Route
-              <select value={routeId} className={field} onChange={(event) => {
-                const route = GETTRANSFER_PREVIEW_ROUTES.find((r) => r.id === event.target.value);
-                if (!route) return;
-                setRouteId(route.id);
-                setDate(defaultPickupDate(getLocation(route.from)?.timeZone ?? "Europe/London"));
-                setResult(null);
-              }}>
+              <select
+                value={routeId}
+                className={field}
+                onChange={(event) => {
+                  const route = GETTRANSFER_PREVIEW_ROUTES.find((r) => r.id === event.target.value);
+                  if (!route) return;
+                  setRouteId(route.id);
+                  setDate(defaultPickupDate(getLocation(route.from)?.timeZone ?? "Europe/London"));
+                  setResult(null);
+                }}
+              >
                 {GETTRANSFER_PREVIEW_ROUTES.map((route) => (
                   <option value={route.id} key={route.id}>
-                    {getLocation(route.from)?.shortName} → {getLocation(route.to)?.shortName} ({route.currency})
+                    {getLocation(route.from)?.shortName} → {getLocation(route.to)?.shortName} (
+                    {route.currency})
                   </option>
                 ))}
               </select>
             </label>
             <div className="grid gap-4 sm:grid-cols-3">
-              <label className="block text-sm font-semibold">Pickup date
-                <input type="date" required value={date} className={field}
-                  onChange={(event) => { setDate(event.target.value); setResult(null); }} />
+              <label className="block text-sm font-semibold">
+                Pickup date
+                <input
+                  type="date"
+                  required
+                  value={date}
+                  className={field}
+                  onChange={(event) => {
+                    setDate(event.target.value);
+                    setResult(null);
+                  }}
+                />
               </label>
               <label className="block text-sm font-semibold">
                 Pickup time ({getLocation(selected.from)?.timeZone})
-                <input type="time" required value={time} className={field}
-                  onChange={(event) => { setTime(event.target.value); setResult(null); }} />
+                <input
+                  type="time"
+                  required
+                  value={time}
+                  className={field}
+                  onChange={(event) => {
+                    setTime(event.target.value);
+                    setResult(null);
+                  }}
+                />
               </label>
-              <label className="block text-sm font-semibold">Passengers
-                <select value={passengers} className={field}
-                  onChange={(event) => { setPassengers(Number(event.target.value)); setResult(null); }}>
+              <label className="block text-sm font-semibold">
+                Passengers
+                <select
+                  value={passengers}
+                  className={field}
+                  onChange={(event) => {
+                    setPassengers(Number(event.target.value));
+                    setResult(null);
+                  }}
+                >
                   {Array.from({ length: 16 }, (_, i) => i + 1).map((n) => (
-                    <option value={n} key={n}>{n}</option>
+                    <option value={n} key={n}>
+                      {n}
+                    </option>
                   ))}
                 </select>
               </label>
             </div>
-            <button type="submit" disabled={busy || pending}
-              className="rounded-lg bg-primary px-5 py-2.5 text-sm font-bold text-primary-foreground disabled:opacity-50">
+            <button
+              type="submit"
+              disabled={busy || pending}
+              className="rounded-lg bg-primary px-5 py-2.5 text-sm font-bold text-primary-foreground disabled:opacity-50"
+            >
               {pending ? "Retrieving production prices…" : "Check production prices"}
             </button>
           </form>
@@ -202,30 +282,49 @@ function ProductionPreview() {
             <section className="space-y-4">
               <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
                 Live API diagnostic, not a checkout page. Indicative minimums may be far below
-                actual booking prices. A Book Now price is API pricing information only;
-                this preview does not allow bookings.
+                actual booking prices. A Book Now price is API pricing information only; this
+                preview does not allow bookings.
               </p>
               <p className="text-sm text-muted-foreground">
-                {result.routeLabel} · {result.dateTo} · Retrieved: {new Date(result.retrievedAt).toLocaleString("en-GB", { timeZone: "UTC" })} UTC
+                {result.routeLabel} · {result.dateTo} · Retrieved:{" "}
+                {new Date(result.retrievedAt).toLocaleString("en-GB", { timeZone: "UTC" })} UTC
               </p>
               <h2 className="font-display text-xl font-bold">
                 {result.offers.length} categories · {result.currency}
               </h2>
               <div className="space-y-3">
                 {result.offers.map((offer) => (
-                  <article key={offer.type} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4">
+                  <article
+                    key={offer.type}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4"
+                  >
                     <div className="flex items-center gap-3">
                       <CarFront className="size-5 text-primary" aria-hidden />
                       <div>
-                        <h3 className="font-display font-semibold capitalize">{offer.type.replace(/_/g, " ")}</h3>
-                        <p className="text-xs text-muted-foreground">Vehicle seating and luggage allowance not verified</p>
+                        <h3 className="font-display font-semibold capitalize">
+                          {offer.type.replace(/_/g, " ")}
+                        </h3>
+                        <p className="text-xs text-muted-foreground">
+                          Vehicle seating and luggage allowance not verified
+                        </p>
                       </div>
                     </div>
                     <div className="text-sm sm:text-right">
-                      {offer.indicativeMin && <p>From {offer.indicativeMin} <span className="text-xs text-muted-foreground">· indicative only</span></p>}
-                      {offer.bookNow
-                        ? <p className="font-semibold">Book Now API price: {formatMoney(offer.bookNow)}</p>
-                        : <p className="text-xs text-muted-foreground">No immediate Book Now price returned</p>}
+                      {offer.indicativeMin && (
+                        <p>
+                          From {offer.indicativeMin}{" "}
+                          <span className="text-xs text-muted-foreground">· indicative only</span>
+                        </p>
+                      )}
+                      {offer.bookNow ? (
+                        <p className="font-semibold">
+                          Book Now API price: {formatMoney(offer.bookNow)}
+                        </p>
+                      ) : (
+                        <p className="text-xs text-muted-foreground">
+                          No immediate Book Now price returned
+                        </p>
+                      )}
                     </div>
                   </article>
                 ))}
@@ -239,7 +338,8 @@ function ProductionPreview() {
           )}
           {result?.kind === "invalid" && (
             <p role="alert" className="rounded-xl border bg-card p-5 text-sm">
-              Choose a supported route, valid local pickup at least six hours ahead, and 1–16 passengers.
+              Choose a supported route, valid local pickup at least six hours ahead, and 1–16
+              passengers.
             </p>
           )}
           {result?.kind === "rate_limited" && (
@@ -255,19 +355,24 @@ function ProductionPreview() {
           )}
           {result?.kind === "error" && (
             <p role="alert" className="rounded-xl border bg-card p-5 text-sm">
-              {ERRORS[result.code] ?? "The production request could not be completed."}
-              {" "}Diagnostic: <code>{result.code}</code>.
+              {ERRORS[result.code] ?? "The production request could not be completed."} Diagnostic:{" "}
+              <code>{result.code}</code>.
               {result.diagnostic && (
                 <span className="mt-2 block text-xs">
-                  Response format: <code>{result.diagnostic.responseKind}</code>
-                  {" "}· Cloudflare server header: <code>{result.diagnostic.cloudflare ? "yes" : "no"}</code>
+                  Response format: <code>{result.diagnostic.responseKind}</code> · Cloudflare server
+                  header: <code>{result.diagnostic.cloudflare ? "yes" : "no"}</code>
                   {result.diagnostic.cfRay && (
-                    <> · Cloudflare Ray ID: <code>{result.diagnostic.cfRay}</code></>
+                    <>
+                      {" "}
+                      · Cloudflare Ray ID: <code>{result.diagnostic.cfRay}</code>
+                    </>
                   )}
                   . These are diagnostic clues, not proof of the denying layer.
                 </span>
               )}
-              <span className="mt-1 block text-xs">No provider response body or token is exposed.</span>
+              <span className="mt-1 block text-xs">
+                No provider response body or token is exposed.
+              </span>
             </p>
           )}
           {result?.kind === "request_failed" && (
@@ -276,7 +381,7 @@ function ProductionPreview() {
         </>
       )}
       <Link to="/search" className="text-sm font-semibold text-primary underline">
-        Return to comparison demo
+        Return to comparison
       </Link>
     </main>
   );

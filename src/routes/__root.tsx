@@ -81,10 +81,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { title: "AirportRideFinder — Compare airport transfer prices" },
       {
         name: "description",
-        content: "Compare airport transfer prices from independent providers. Demonstration prototype with sample data.",
+        content:
+          "Compare airport transfer prices from independent providers and book on your chosen provider’s website.",
       },
-      // Phase 1 prototype: fictional providers and sample prices — keep every page out of search engines.
-      { name: "robots", content: "noindex, nofollow" },
       { property: "og:site_name", content: "AirportRideFinder" },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

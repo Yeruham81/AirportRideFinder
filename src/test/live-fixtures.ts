@@ -1,0 +1,52 @@
+import type { LiveLocation, LiveOffer, LiveSearchRequest } from "@/domain/live";
+export const LIVE_FROM: LiveLocation = {
+  id: "transferise|airport:1",
+  name: "Antalya Airport",
+  label: "Antalya Airport (AYT), Türkiye",
+  kind: "airport",
+  country: "Türkiye",
+  iata: "AYT",
+  timeZone: "Europe/Istanbul",
+  searchQuery: "Antalya",
+  refs: { transferise: { id: "airport:1", query: "Antalya" } },
+};
+export const LIVE_TO: LiveLocation = {
+  ...LIVE_FROM,
+  id: "transferise|hotel:811",
+  name: "Rixos Downtown Antalya Hotel",
+  label: "Rixos Downtown Antalya Hotel, Antalya, Türkiye",
+  kind: "hotel",
+  iata: null,
+  searchQuery: "Rixos",
+  refs: { transferise: { id: "hotel:811", query: "Rixos" } },
+};
+export const LIVE_REQUEST: LiveSearchRequest = {
+  from: LIVE_FROM,
+  to: LIVE_TO,
+  date: "2031-01-16",
+  time: "14:00",
+  timeZone: "Europe/Istanbul",
+  adults: 2,
+  children: 0,
+  infants: 0,
+  childSeats: 0,
+  boosters: 0,
+  luggage: 2,
+  skiBags: 0,
+  currency: "EUR",
+};
+export const LIVE_OFFER: LiveOffer = {
+  id: "transferise:60",
+  providerId: "transferise",
+  vehicleLabel: "Economy Standard Sedan",
+  category: "economy_sedan",
+  price: { currency: "EUR", minor: 3000 },
+  maxPassengers: 3,
+  maxLuggage: 2,
+  confirmedBags: 2,
+  quotedAt: Date.now(),
+  expiresAt: Date.now() + 300_000,
+  bookingUrl: "https://transferise.com/search?from=airport%3A1&to=hotel%3A811&ref=p4",
+  bookingScope: "route",
+  bagMode: null,
+};

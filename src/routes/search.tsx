@@ -1,141 +1,167 @@
-import { createFileRoute, useRouter } from "@tanstack/react-router";
-import { AlertTriangle } from "lucide-react";
-import { useMemo } from "react";
-import { ResultsSkeleton, ResultsView } from "@/components/results/ResultsView";
-import { defaultFormValues, SearchForm, type SearchFormValues } from "@/components/search/SearchForm";
-import { DEFAULT_STATE, parseComparisonState } from "@/search/compare";
-import { searchTransfers } from "@/search/orchestrator";
-import { buildRequest, parseDemoFail, parseSearchParams, type FieldErrors, type SearchParams } from "@/search/validation";
-import { buildViewModel } from "@/search/view-model";
+import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { LiveSearchForm } from "@/components/live/LiveSearchForm";
+import { LiveResults } from "@/components/live/LiveResults";
+import type { LiveLocation, LiveSearchResponse } from "@/domain/live";
+import { getLiveAdapters } from "@/providers/live-registry";
+import {
+  getLiveSearchAvailability,
+  searchLiveTransferise,
+} from "@/search/live-transferise.functions";
+import { resolveLiveSelection } from "@/search/live-locations";
+import { searchLiveTransfers } from "@/search/live-orchestrator";
+import {
+  buildLiveRequest,
+  liveSearchKey,
+  parseLiveSearchParams,
+  type LiveSearchParams,
+} from "@/search/live-validation";
+import { buildLiveViewModel, parseLiveFilters } from "@/search/live-view-model";
 
 export const Route = createFileRoute("/search")({
-  validateSearch: (s: Record<string, unknown>): SearchParams => parseSearchParams(s),
-  loaderDeps: ({ search }) => ({
-    from: search.from,
-    to: search.to,
-    date: search.date,
-    time: search.time,
-    pax: search.pax,
-    bags: search.bags,
-    demoFail: search.demoFail,
-  }),
-  loader: async ({ deps }) => {
-    const built = buildRequest(deps);
-    if (!built.ok) return { kind: "invalid" as const, errors: built.errors };
-    const response = await searchTransfers(built.request, {
-      simulate: parseDemoFail(deps.demoFail),
-      // Small artificial latency in the browser so the loading state is visible.
-      delayMs: typeof window === "undefined" ? 0 : 350,
-      timeoutMs: 1500,
-    });
-    return { kind: "ok" as const, response };
-  },
-  pendingMs: 150,
-  pendingComponent: SearchPending,
+  validateSearch: (raw: Record<string, unknown>): LiveSearchParams => parseLiveSearchParams(raw),
+  loader: async () => getLiveSearchAvailability(),
   head: () => ({
     meta: [
-      { title: "Compare transfer offers — AirportRideFinder (sample results)" },
-      { name: "description", content: "Side-by-side comparison of sample airport transfer offers from fictional demonstration providers." },
-      { property: "og:title", content: "Compare transfer offers — AirportRideFinder" },
-      { property: "og:description", content: "Side-by-side comparison of sample airport transfer offers." },
-      { name: "robots", content: "noindex, nofollow" },
+      { title: "Compare airport transfer offers — AirportRideFinder" },
+      {
+        name: "description",
+        content:
+          "Search live airport transfer prices and continue to your chosen provider to book.",
+      },
+      { name: "robots", content: "noindex, follow" },
     ],
   }),
   component: SearchPage,
-  errorComponent: SearchError,
 });
-
-function formValuesFrom(s: SearchParams): SearchFormValues {
-  const d = defaultFormValues();
-  return {
-    from: s.from ?? d.from,
-    to: s.to ?? d.to,
-    date: s.date ?? d.date,
-    time: s.time ?? d.time,
-    pax: s.pax ?? d.pax,
-    bags: s.bags ?? d.bags,
-  };
-}
-
-function CompactHeader({ search, errors }: { search: SearchParams; errors?: FieldErrors | undefined }) {
-  const key = [search.from, search.to, search.date, search.time, search.pax, search.bags].join("|");
-  return (
-    <div className="border-b bg-secondary/60">
-      <div className="mx-auto max-w-7xl px-4 py-4 sm:px-6">
-        <SearchForm key={key} variant="compact" initial={formValuesFrom(search)} initialErrors={errors} />
-      </div>
-    </div>
-  );
-}
+type SearchState =
+  | { kind: "idle" | "loading" }
+  | { kind: "error"; message: string }
+  | { kind: "ok"; response: LiveSearchResponse };
 
 function SearchPage() {
-  const data = Route.useLoaderData();
-  const search = Route.useSearch();
+  const availability = Route.useLoaderData();
+  const params = Route.useSearch();
   const navigate = Route.useNavigate();
-  const router = useRouter();
-  const state = parseComparisonState(search);
-
-  const vm = useMemo(
-    () => (data.kind === "ok" ? buildViewModel(data.response, state) : null),
+  const key = liveSearchKey(params);
+  const providerKey = availability.providers.join(",");
+  const generation = useRef(0);
+  const [state, setState] = useState<SearchState>({ kind: "idle" });
+  const [selected, setSelected] = useState<{ from: LiveLocation; to: LiveLocation } | null>(null);
+  const [dirty, setDirty] = useState(false);
+  useEffect(() => {
+    const request = ++generation.current;
+    let active = true;
+    setDirty(false);
+    setSelected(null);
+    if (!availability.enabled || !params.from || !params.to) {
+      setState({ kind: "idle" });
+      return;
+    }
+    setState({ kind: "loading" });
+    void (async () => {
+      const [from, to] = await Promise.all([
+        resolveLiveSelection(params.from, params.fromq, availability.providers),
+        resolveLiveSelection(params.to, params.toq, availability.providers),
+      ]);
+      if (!active || request !== generation.current) return;
+      if (!from || !to) {
+        setState({
+          kind: "error",
+          message: "Choose pickup and destination again from the location suggestions.",
+        });
+        return;
+      }
+      setSelected({ from, to });
+      const built = buildLiveRequest(params, from, to);
+      if (built.kind !== "ok") {
+        setState({ kind: "error", message: built.message });
+        return;
+      }
+      const response = await searchLiveTransfers(
+        built.request,
+        getLiveAdapters(availability.providers, {
+          transferise: (data) => searchLiveTransferise({ data }),
+        }),
+      );
+      if (active && request === generation.current) setState({ kind: "ok", response });
+    })().catch(() => {
+      if (active && request === generation.current)
+        setState({
+          kind: "error",
+          message: "The search could not be completed. Please try again.",
+        });
+    });
+    return () => {
+      active = false;
+    };
+    // Only a committed route/party/date/currency search re-fetches. Filters stay local.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data, state.category, state.cancellation, state.sort],
+  }, [key, availability.enabled, providerKey]);
+  const filters = parseLiveFilters(params);
+  const filterKey = JSON.stringify(filters);
+  const vm = useMemo(
+    () => (state.kind === "ok" ? buildLiveViewModel(state.response, filters) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [state, filterKey],
   );
-
-  const update = (patch: Partial<SearchParams>) =>
-    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true, resetScroll: false });
-
+  const update = (patch: Partial<LiveSearchParams>) => {
+    void navigate({ search: (old) => ({ ...old, ...patch }), replace: true, resetScroll: false });
+  };
+  const refresh = () => update({ r: crypto.randomUUID() });
   return (
     <>
-      <CompactHeader search={search} errors={data.kind === "invalid" ? data.errors : undefined} />
-      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
-        {data.kind === "invalid" || !vm ? (
-          <div className="rounded-xl border border-dashed bg-card px-6 py-10 text-center">
-            <h1 className="font-display text-lg font-bold">Check your search details</h1>
-            <p className="mt-1 text-sm text-muted-foreground">Some details are missing or invalid. Please correct the highlighted fields above.</p>
-          </div>
-        ) : (
-          <ResultsView
-            vm={vm}
-            handlers={{
-              onCategory: (cat) => update({ cat: cat === DEFAULT_STATE.category ? undefined : cat }),
-              onCancellation: (cxl) => update({ cxl: cxl === DEFAULT_STATE.cancellation ? undefined : cxl }),
-              onSort: (sort) => update({ sort: sort === DEFAULT_STATE.sort ? undefined : sort }),
-              onReset: () => update({ cat: undefined, cxl: undefined }),
-              onRetry: () => router.invalidate(),
+      <div className="border-b bg-secondary/50">
+        <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6">
+          <LiveSearchForm
+            key={key}
+            availability={availability}
+            initial={params}
+            selected={selected}
+            onEditing={() => {
+              generation.current++;
+              setDirty(true);
             }}
           />
+        </div>
+      </div>
+      <div className="mx-auto max-w-7xl px-4 py-7 sm:px-6">
+        {dirty ? (
+          <p role="status" className="rounded-xl border bg-card p-5 text-sm">
+            Submit your updated search to retrieve matching prices.
+          </p>
+        ) : state.kind === "loading" ? (
+          <div aria-busy="true" className="space-y-4">
+            <p role="status" className="text-sm text-muted-foreground">
+              Searching available providers…
+            </p>
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="h-28 animate-pulse rounded-xl bg-muted" />
+            ))}
+          </div>
+        ) : state.kind === "error" ? (
+          <div role="alert" className="rounded-xl border bg-card p-6">
+            <h1 className="font-display text-xl font-bold">Check your search</h1>
+            <p className="mt-2 text-sm text-muted-foreground">{state.message}</p>
+            <button
+              type="button"
+              onClick={refresh}
+              className="mt-3 text-sm font-semibold text-primary underline"
+            >
+              Try again
+            </button>
+          </div>
+        ) : vm ? (
+          <LiveResults vm={vm} onChange={update} onRefresh={refresh} />
+        ) : (
+          <div className="py-8 text-center">
+            <h1 className="font-display text-2xl font-bold">Find your airport transfer</h1>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Choose your pickup and destination, then search for available prices.
+            </p>
+          </div>
         )}
       </div>
     </>
-  );
-}
-
-function SearchPending() {
-  const search = Route.useSearch();
-  return (
-    <>
-      <CompactHeader search={search} />
-      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
-        <ResultsSkeleton />
-      </div>
-    </>
-  );
-}
-
-function SearchError({ reset }: { reset: () => void }) {
-  const router = useRouter();
-  return (
-    <div className="mx-auto max-w-xl px-4 py-16 text-center">
-      <AlertTriangle className="mx-auto size-8 text-warning" aria-hidden />
-      <h1 className="mt-3 font-display text-lg font-bold">The comparison couldn't be loaded</h1>
-      <p className="mt-1 text-sm text-muted-foreground">Something went wrong while comparing providers.</p>
-      <button
-        type="button"
-        onClick={() => { router.invalidate(); reset(); }}
-        className="mt-5 inline-flex h-11 items-center rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground"
-      >
-        Try again
-      </button>
-    </div>
   );
 }
