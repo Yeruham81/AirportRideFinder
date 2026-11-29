@@ -380,11 +380,13 @@ export function TransferisePreviewPage({
           <div aria-live="polite">
             {quote?.kind === "ok" && (
               <section className="space-y-4">
-                <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
-                  {production
-                    ? "Live Transferise prices, without added markup. Booking and payment take place on Transferise."
-                    : "Sandbox response — for testing only. Prices are shown in the currency returned by Transferise, without added markup. Any enabled booking link opens a test page, not a live checkout."}
-                </p>
+                {!production && (
+                  <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+                    Sandbox response — for testing only. Prices are shown in the currency returned by
+                    Transferise, without added markup. Any enabled booking link opens a test page, not a
+                    live checkout.
+                  </p>
+                )}
                 <p className="text-sm text-muted-foreground">
                   {quote.routeLabel} · {quote.date} {quote.time} ({quote.pickupTimeZone}) ·{" "}
                   {quote.passengers} passengers · {quote.currency}
