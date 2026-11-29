@@ -12,3 +12,11 @@ export const COPY = {
   heroSubtitle:
     "Compare prices from multiple providers and book directly with your chosen provider.",
 } as const;
+
+/** Public copy has no dependency on the legacy sample-data messages. */
+export const LIVE_COPY = {
+  brandTagline: "Compare airport transfer prices worldwide",
+  heroEyebrow: "Independent transfer comparison",
+  heroTitle: "Compare Airport Transfer Prices Worldwide",
+  heroSubtitle: "Search available providers and book directly with the one you choose.",
+} as const;

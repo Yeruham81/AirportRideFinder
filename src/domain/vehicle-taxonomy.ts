@@ -37,6 +37,14 @@ const SHARED_RULES: Record<string, VehicleCategory> = {
 
 /** Provider-specific rules, for wording only one provider uses. */
 const PROVIDER_RULES: Record<string, Record<string, VehicleCategory>> = {
+  transferise: {
+    "economy standard sedan": "economy_sedan",
+    "standard sedan": "standard_sedan",
+    "private minivan": "minivan",
+    "mercedes vito vip": "minivan",
+    "mercedes sprinter": "minibus",
+  },
+  alps2alps: { "standard minivan": "minivan" },
   skyshuttle: { "people carrier": "minivan", "saloon (standard)": "standard_sedan" },
   aeroride: { "sedan · standard": "standard_sedan", "van (up to 6)": "minivan" },
   transfernest: { "private car": "standard_sedan", "family van": "minivan" },

@@ -1,0 +1,129 @@
+import { webcrypto } from "node:crypto";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+const mock = vi.hoisted(() => ({
+  places: vi.fn(),
+  quote: vi.fn(),
+  origin: "https://www.airportridefinder.com",
+  ip: "192.0.2.1",
+}));
+vi.mock("@tanstack/react-start", () => ({
+  createServerFn: () => {
+    let validate = (value: unknown) => value;
+    const builder = {
+      validator: (fn: typeof validate) => {
+        validate = fn;
+        return builder;
+      },
+      handler: (fn: (input: { data: unknown }) => unknown) => (input?: { data: unknown }) =>
+        fn({ data: validate(input?.data) }),
+    };
+    return builder;
+  },
+}));
+vi.mock("@tanstack/react-start/server", () => ({
+  getRequestHeader: (name: string) =>
+    name === "origin" ? mock.origin : name === "cf-connecting-ip" ? mock.ip : undefined,
+  setResponseHeader: vi.fn(),
+}));
+vi.mock("@/providers/transferise/production-client.server", () => ({
+  searchTransferisePlacesProduction: mock.places,
+  searchTransferiseSelectedProduction: mock.quote,
+}));
+import {
+  getLiveSearchAvailability,
+  getLiveTransferisePlaces,
+  searchLiveTransferise,
+} from "@/search/live-transferise.functions";
+import { resetPublicSearchBudgetForTests } from "@/search/public-search-security.server";
+const KEY = "tfx_fake_public_gateway_test_key";
+const INPUT = {
+  from: { id: "airport:1", query: "Antalya" },
+  to: { id: "hotel:811", query: "Rixos" },
+  date: "2026-12-13",
+  time: "14:00",
+  passengers: 2,
+  currency: "EUR" as const,
+  pickupTimeZone: "Europe/Istanbul",
+};
+beforeEach(() => {
+  vi.stubGlobal("crypto", webcrypto);
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-11-29T10:00:00Z"));
+  vi.clearAllMocks();
+  resetPublicSearchBudgetForTests();
+  mock.origin = "https://www.airportridefinder.com";
+  mock.ip = "192.0.2.1";
+  vi.stubEnv("PUBLIC_TRANSFER_SEARCH_ENABLED", "true");
+  vi.stubEnv("TRANSFERISE_PRODUCTION_API_KEY", KEY);
+  vi.stubEnv("TRANSFERISE_PUBLIC_ENABLED", undefined);
+  vi.stubEnv("ALPS2ALPS_PUBLIC_ENABLED", undefined);
+  mock.places.mockResolvedValue({ kind: "ok", places: [] });
+  mock.quote.mockResolvedValue({ kind: "ok", offers: [], bookingUrl: null });
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+describe("Public production gateway", () => {
+  it("defaults off even when live secrets exist and does not expose credential values", async () => {
+    vi.stubEnv("PUBLIC_TRANSFER_SEARCH_ENABLED", undefined);
+    expect(await getLiveSearchAvailability()).toEqual({ enabled: false, providers: [] });
+    expect(await getLiveTransferisePlaces({ data: { query: "Antalya" } })).toMatchObject({
+      kind: "error",
+      code: "unavailable",
+    });
+    expect(await searchLiveTransferise({ data: INPUT })).toMatchObject({
+      kind: "error",
+      code: "unavailable",
+    });
+    expect(mock.quote).not.toHaveBeenCalled();
+    expect(mock.places).not.toHaveBeenCalled();
+  });
+  it("enables only approved, configured live providers without accepting a sandbox credential", async () => {
+    expect(await getLiveSearchAvailability()).toEqual({
+      enabled: true,
+      providers: ["transferise", "alps2alps"],
+    });
+    vi.stubEnv("TRANSFERISE_PRODUCTION_API_KEY", "tfx_test_fake");
+    expect(await getLiveSearchAvailability()).toEqual({ enabled: true, providers: ["alps2alps"] });
+    expect(await searchLiveTransferise({ data: INPUT })).toMatchObject({
+      kind: "error",
+      code: "unavailable",
+    });
+    expect(mock.quote).not.toHaveBeenCalled();
+  });
+  it("rejects cross-origin calls and invalid trips before provider access", async () => {
+    mock.origin = "https://evil.test";
+    expect(await getLiveTransferisePlaces({ data: { query: "Antalya" } })).toMatchObject({
+      kind: "error",
+      code: "forbidden",
+    });
+    mock.origin = "https://www.airportridefinder.com";
+    expect(await searchLiveTransferise({ data: { ...INPUT, to: INPUT.from } })).toMatchObject({
+      kind: "error",
+      code: "invalid",
+    });
+    expect(mock.quote).not.toHaveBeenCalled();
+    expect(mock.places).not.toHaveBeenCalled();
+  });
+  it("keeps the key server-side, enforces quote budgets and sanitizes upstream failures", async () => {
+    for (let i = 0; i < 6; i++) await searchLiveTransferise({ data: INPUT });
+    expect(mock.quote).toHaveBeenCalledTimes(6);
+    expect(mock.quote).toHaveBeenLastCalledWith(INPUT, { key: KEY });
+    expect(await searchLiveTransferise({ data: INPUT })).toEqual({
+      kind: "error",
+      code: "rate_limited",
+    });
+    resetPublicSearchBudgetForTests();
+    mock.quote.mockResolvedValue({
+      kind: "error",
+      code: "http_error",
+      request: { providerCode: KEY, httpStatus: 500 },
+    });
+    const result = await searchLiveTransferise({ data: INPUT });
+    expect(result).toEqual({ kind: "error", code: "unavailable" });
+    expect(JSON.stringify(result)).not.toContain(KEY);
+  });
+});

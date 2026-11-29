@@ -512,7 +512,7 @@ export function TransferisePreviewPage({
         </>
       )}
       <Link to="/search" className="inline-flex text-sm font-semibold text-primary underline">
-        Return to comparison demo
+        Return to comparison
       </Link>
     </div>
   );

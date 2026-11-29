@@ -1,4 +1,12 @@
-# Phase 1 demonstration prototype (fictional providers, sample prices).
-# Not for indexing until a production launch is approved.
 User-agent: *
-Disallow: /
+Allow: /
+Disallow: /search
+Disallow: /intui-preview
+Disallow: /gettransfer-preview
+Disallow: /gettransfer-production-preview
+Disallow: /transferise-preview
+Disallow: /transferise-production-preview
+Disallow: /alps-preview
+Disallow: /_serverFn
+
+Sitemap: https://www.airportridefinder.com/sitemap.xml
