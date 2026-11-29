@@ -1,4 +1,4 @@
-import { render, screen, cleanup, act } from "@testing-library/react";
+import { render, screen, cleanup, act, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TransferisePreviewResults } from "@/components/transferise/TransferisePreviewResults";
 import type { TransferisePreviewOffer } from "@/providers/transferise/preview";
@@ -87,8 +87,8 @@ describe("Transferise production referral cards", () => {
         retrievedAt={new Date().toISOString()}
       />,
     );
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "No verified Transferise partner link",
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent("No verified Transferise partner link"),
     );
     expect(screen.getByText("€25.04")).toBeInTheDocument();
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
