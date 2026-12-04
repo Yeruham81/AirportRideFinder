@@ -363,3 +363,16 @@ checked before writing candidate locks. Only eight package records plus the
 root Vitest declaration change. Candidate audit: 7 moderate, no high/critical
 or production findings. CI checks all eight versions and the two remediated
 advisory entries. Permanent committed locks require full CI verification.
+
+### Stage 3d.5c — final TypeScript ESLint remediation
+
+Both isolated candidates passed with TypeScript ESLint 8.73.0, minimatch
+11.0.10 and brace-expansion 5.0.12 (legacy ESLint retains minimatch 3.1.5
+and brace-expansion 1.1.21). Each passed 277 tests in 37 files, both builds,
+type checking and managed runtime smoke; lint diagnostics remained 1597 with
+zero new diagnostics. Candidate npm audit: zero findings in all and production.
+Permanent locks include only the ESLint family, new glob package and necessary
+relocation of the existing brace/balanced-match records. Preserve previously
+locked ignore and semver versions as in the tested Bun candidate; omit unrelated
+npm resolver churn and optional WASM peer additions from Bun. The exact final
+lock combination must pass regular CI. CI now rejects any reported advisory.

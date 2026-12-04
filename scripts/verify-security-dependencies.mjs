@@ -32,3 +32,13 @@ for(const name of ["vitest","@vitest/expect","@vitest/mocker","@vitest/pretty-fo
   assert.equal(JSON.parse(readFileSync("node_modules/"+name+"/package.json","utf8")).version,"4.1.12");
   console.log("PASS installed",name,"4.1.12");
 }
+
+// TypeScript ESLint family and actual minimatch resolution must match both locks.
+for(const name of ["typescript-eslint","@typescript-eslint/eslint-plugin","@typescript-eslint/parser","@typescript-eslint/project-service","@typescript-eslint/scope-manager","@typescript-eslint/tsconfig-utils","@typescript-eslint/type-utils","@typescript-eslint/types","@typescript-eslint/typescript-estree","@typescript-eslint/utils","@typescript-eslint/visitor-keys"]) {
+  assert.equal(JSON.parse(readFileSync(root.resolve(name+"/package.json"),"utf8")).version,"8.73.0",name);
+  console.log("PASS installed",name,"8.73.0");
+}
+assert.equal(JSON.parse(readFileSync(eslintRequire.resolve("minimatch/package.json"),"utf8")).version,"3.1.5");
+assert.equal(JSON.parse(readFileSync(tsRequire.resolve("minimatch/package.json"),"utf8")).version,"11.0.10");
+assert.equal(JSON.parse(readFileSync(resolve("node_modules/@isaacs/nonrecursive-glob-match/package.json"),"utf8")).version,"1.1.0");
+console.log("PASS both minimatch branches and new glob dependency");

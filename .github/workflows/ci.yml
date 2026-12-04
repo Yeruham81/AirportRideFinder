@@ -129,7 +129,7 @@ jobs:
               if (report.vulnerabilities?.[pkg]) throw new Error("Remediated dependency regression: "+name+"/"+pkg);
             }
             if (report.metadata.vulnerabilities.high || report.metadata.vulnerabilities.critical) throw new Error("High/critical advisory regression: "+name);
-            if (name === "production" && report.metadata.vulnerabilities.total !== 0) throw new Error("Production advisory regression");
+            if (report.metadata.vulnerabilities.total !== 0) throw new Error("Dependency advisory regression: "+name);
             for (const [pkg, v] of Object.entries(report.vulnerabilities ?? {})) {
               console.log(pkg, v.severity, "direct="+v.isDirect, "range="+v.range, "via="+JSON.stringify(v.via), "fix="+JSON.stringify(v.fixAvailable));
             }
