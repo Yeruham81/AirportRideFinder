@@ -395,3 +395,15 @@ with a forged HTTP header arrived as a single HTTPS forwarding header. Accept
 that exact header on internal HTTP only from the native loopback socket and
 only on the verified staging hostname, with all existing authentication and
 budget checks intact. Revalidate this trust boundary if ingress changes.
+
+Stage 4c staging validation completed: all ten activation flags explicitly off,
+preview and budget secrets ready, private directory configured, all six
+credential sets present (Transferise formats checked), successful IPv4
+observation and HTTP responses from every fixed supplier origin (200/302).
+The authenticated request consumed the durable preview-login budget. No API
+credentials were transmitted, no price requests or bookings were made, and
+provider authorization and destination-specific egress remain unverified.
+The temporary readiness implementation and rejection logging are now removed;
+the retired path returns 404 even with stale credentials. Delete
+ARF_SUPPLIER_DIAGNOSTIC_TOKEN from hPanel and redeploy after CI succeeds.
+Provider activation gates are unchanged. Revalidate proxy trust if ingress changes.

@@ -158,6 +158,7 @@ await withServer({
   ARF_MANAGED_NODE: "false",
   ARF_IP_DIAGNOSTIC_TOKEN: "a".repeat(64),
   ARF_BUDGET_PROBE_TOKEN: "b".repeat(64),
+  ARF_SUPPLIER_DIAGNOSTIC_TOKEN: "c".repeat(64),
   PUBLIC_TRANSFER_SEARCH_ENABLED: "true",
   TRANSFERISE_PUBLIC_ENABLED: "false",
   ALPS2ALPS_PUBLIC_ENABLED: "true",
@@ -176,6 +177,15 @@ await withServer({
   assert.match(await check("/intui-preview"), /This preview is disabled/);
   for (const path of ["/alps-preview", "/gettransfer-production-preview", "/transferise-preview", "/transferise-production-preview"]) {
     assert.match(await check(path), /disabled/i, path);
+  }
+  for (const method of ["GET", "POST"]) {
+    const retiredSupplier = await fetch(base + "/__arf-supplier-readiness", {
+      method, headers: { authorization: "Bearer " + "c".repeat(64), "x-forwarded-proto": "https" },
+    });
+    assert.equal(retiredSupplier.status, 404, "supplier readiness retired even with stale token");
+    assert.match(retiredSupplier.headers.get("cache-control") ?? "", /no-store/);
+    assert.match(retiredSupplier.headers.get("x-robots-tag") ?? "", /noindex/);
+    assert.equal(await retiredSupplier.text(), "Not found");
   }
   const retired = await fetch(base + "/__arf-ip-diagnostic", {
     method: "POST",

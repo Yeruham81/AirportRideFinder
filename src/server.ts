@@ -3,7 +3,6 @@ import "./lib/error-capture";
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { isManagedHosting } from "./search/managed-hosting-policy.server";
-import { supplierReadiness, SUPPLIER_DIAGNOSTIC_PATH } from "./search/supplier-readiness.server";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -65,14 +64,14 @@ function managedResponse(response: Response): Response {
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
-      // Both diagnostics are permanently retired, even with old secrets.
+      // Temporary diagnostics are permanently retired, even with old secrets.
       const pathname = new URL(request.url).pathname;
-      if (pathname === "/__arf-ip-diagnostic" || pathname === "/__arf-budget-probe") {
+      if (pathname === "/__arf-ip-diagnostic" || pathname === "/__arf-budget-probe" ||
+          pathname === "/__arf-supplier-readiness") {
         return managedResponse(new Response("Not found", {
           status: 404, headers: { "Cache-Control": "no-store, private", "X-Robots-Tag": "noindex, nofollow" },
         }));
       }
-      if (pathname === SUPPLIER_DIAGNOSTIC_PATH) return managedResponse(await supplierReadiness(request));
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
       return managedResponse(await normalizeCatastrophicSsrResponse(response));
