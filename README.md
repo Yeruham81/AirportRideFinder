@@ -343,3 +343,12 @@ all unrelated package records. Candidate audit: 11 total (2 high, 9 moderate),
 0 production, 0 critical. CI retains the input-boundary checks and now fails
 on any production advisory. The permanent committed combination still requires
 full CI verification. No provider activation or deployment changes.
+
+### Stage 3d.5a — remaining high-severity development fixes
+
+Both isolated candidate jobs passed with ws 8.23.0 and brace-expansion
+1.1.21 / 5.0.12, preserving separate compatible major versions. Only three
+lock records change; package.json and all other resolutions remain unchanged.
+Candidate audit: 9 moderate, zero high/critical and zero production findings.
+CI verifies actual consumer resolution and rejects high/critical regressions.
+The committed locks require final CI verification before the next step.
