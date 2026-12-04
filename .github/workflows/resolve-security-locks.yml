@@ -1,0 +1,123 @@
+name: Test targeted Vitest security update
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+jobs:
+  vitest-candidate:
+    if: github.head_ref == 'migration/hostinger-stage-1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        manager: [bun, npm]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Resolve synchronized Vitest patch without unrelated updates
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from "node:assert/strict";
+          import { readFileSync, writeFileSync } from "node:fs";
+          import { execFileSync } from "node:child_process";
+          const lock=JSON.parse(readFileSync("package-lock.json","utf8"));
+          const p=JSON.parse(readFileSync("package.json","utf8"));
+          let bun=readFileSync("bun.lock","utf8");
+          const oldVersion="4.1.11", version="4.1.12";
+          const names=["vitest","@vitest/expect","@vitest/mocker","@vitest/pretty-format","@vitest/runner","@vitest/snapshot","@vitest/spy","@vitest/utils"];
+          const stable=value=>JSON.stringify(Object.entries(value??{}).sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>[k,v&&typeof v==="object"?JSON.stringify(Object.entries(v).sort(([a],[b])=>a.localeCompare(b))):v]));
+          for(const name of names){
+            const key="node_modules/"+name;
+            const old=lock.packages[key];
+            assert.equal(old.version,oldVersion);
+            assert.ok(old.dev);
+            const m=JSON.parse(execFileSync("npm",["view",name+"@"+version,"--json"],{encoding:"utf8",maxBuffer:8*1024*1024}));
+            assert.equal(m.version,version);
+            const next={...old,version,resolved:m.dist.tarball,integrity:m.dist.integrity};
+            for(const field of ["dependencies","optionalDependencies","peerDependencies","peerDependenciesMeta","bin"]){
+              const expected=JSON.parse(JSON.stringify(old[field]??{}).replaceAll('"'+oldVersion+'"','"'+version+'"'));
+              if(typeof m[field]==="string"||typeof old[field]==="string") assert.equal(m[field],old[field],name+" changed "+field);
+              else assert.equal(stable(m[field]),stable(expected),name+" changed "+field);
+              if(m[field]!==undefined) next[field]=m[field]; else delete next[field];
+            }
+            for(const field of ["license","engines","funding"]){
+              if(m[field]!==undefined) next[field]=m[field]; else delete next[field];
+            }
+            lock.packages[key]=next;
+            const lines=bun.split("\n");
+            const i=lines.findIndex(l=>l.trimStart().startsWith('"'+name+'": ['));
+            assert.ok(i>=0&&lines[i].includes(name+"@"+oldVersion)&&lines[i].includes(old.integrity),name+" missing Bun resolution");
+            lines[i]=lines[i].replace(name+"@"+oldVersion,name+"@"+version).replace(old.integrity,next.integrity).replaceAll('"'+oldVersion+'"','"'+version+'"');
+            bun=lines.join("\n");
+            console.log("resolved",key,JSON.stringify(next));
+            console.log("bun resolution",lines[i].trim());
+          }
+          p.devDependencies.vitest=version;
+          lock.packages[""].devDependencies.vitest=version;
+          const before=bun;
+          bun=bun.replace('"vitest": "^4.1.10"','"vitest": "4.1.12"');
+          assert.notEqual(bun,before,"workspace Vitest declaration");
+          writeFileSync("package.json",JSON.stringify(p,null,2)+"\n");
+          writeFileSync("package-lock.json",JSON.stringify(lock,null,2)+"\n");
+          writeFileSync("bun.lock",bun);
+          NODE
+          git diff --stat
+      - name: Verify audit
+        run: |
+          npm audit --json > audit-candidate.json || true
+          npm audit --omit=dev --json > audit-production.json || true
+          node --input-type=module <<'NODE'
+          import { readFileSync } from "node:fs";
+          import assert from "node:assert/strict";
+          for(const file of ["audit-candidate.json","audit-production.json"]){
+            const a=JSON.parse(readFileSync(file,"utf8"));
+            if(a.error||!a.metadata?.vulnerabilities) throw new Error("Audit unavailable");
+            console.log(file,JSON.stringify(a.metadata.vulnerabilities));
+            for(const name of ["vitest","@vitest/mocker","ws","brace-expansion","zod","vite","launch-editor","js-yaml","nanoid","source-map-js","seroval","cross-spawn","shell-quote"]) assert.ok(!a.vulnerabilities?.[name],"Finding remains: "+name);
+            assert.equal(a.metadata.vulnerabilities.high,0);
+            assert.equal(a.metadata.vulnerabilities.critical,0);
+            if(file==="audit-production.json") assert.equal(a.metadata.vulnerabilities.total,0);
+          }
+          NODE
+      - name: Install Bun candidate
+        if: matrix.manager == 'bun'
+        run: bun install --frozen-lockfile
+      - name: Install npm candidate
+        if: matrix.manager == 'npm'
+        run: npm ci --include=dev --no-audit --no-fund
+      - name: Verify installed Vitest family and existing security fixes
+        run: |
+          node scripts/verify-security-dependencies.mjs
+          node --input-type=module <<'NODE'
+          import assert from "node:assert/strict";
+          import { readFileSync } from "node:fs";
+          for(const name of ["vitest","@vitest/expect","@vitest/mocker","@vitest/pretty-format","@vitest/runner","@vitest/snapshot","@vitest/spy","@vitest/utils"]){
+            assert.equal(JSON.parse(readFileSync("node_modules/"+name+"/package.json","utf8")).version,"4.1.12");
+            console.log("PASS installed",name,"4.1.12");
+          }
+          NODE
+      - name: Tests and legacy build
+        run: |
+          npm test
+          npm run build
+          test -d .output && test ! -e hostinger-dist
+          cmp public/robots.txt .output/public/robots.txt
+          rm -rf .output
+      - name: Managed build and smoke
+        env:
+          NITRO_PRESET: node-server
+        run: |
+          npm run build
+          npm exec -- tsc --noEmit --project tsconfig.json
+          npm run test:hostinger
+          git diff --exit-code -- public/robots.txt
