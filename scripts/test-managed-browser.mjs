@@ -315,5 +315,8 @@ try {
 } finally {
   ws?.close();
   for(const child of children.reverse())await stop(child);
-  await rm(profile,{recursive:true,force:true});
+  // Chromium subprocesses can finish flushing cache after the parent exits.
+  // Retry transient filesystem races, but still fail if cleanup cannot finish.
+  await rm(profile,{recursive:true,force:true,maxRetries:10,retryDelay:150});
+  console.log("PASS temporary Chromium profile cleanup");
 }
