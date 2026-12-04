@@ -125,9 +125,10 @@ jobs:
             const report = JSON.parse(readFileSync("audit-"+name+".json","utf8"));
             if (report.error || !report.metadata?.vulnerabilities) throw new Error("Audit unavailable: "+name);
             console.log(name, JSON.stringify(report.metadata.vulnerabilities));
-            for (const pkg of ["cross-spawn","shell-quote","js-yaml","nanoid","source-map-js","seroval","vite","launch-editor"]) {
+            for (const pkg of ["cross-spawn","shell-quote","js-yaml","nanoid","source-map-js","seroval","vite","launch-editor","zod"]) {
               if (report.vulnerabilities?.[pkg]) throw new Error("Remediated dependency regression: "+name+"/"+pkg);
             }
+            if (name === "production" && report.metadata.vulnerabilities.total !== 0) throw new Error("Production advisory regression");
             for (const [pkg, v] of Object.entries(report.vulnerabilities ?? {})) {
               console.log(pkg, v.severity, "direct="+v.isDirect, "range="+v.range, "via="+JSON.stringify(v.via), "fix="+JSON.stringify(v.fixAvailable));
             }

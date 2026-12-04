@@ -332,3 +332,14 @@ which passes this tested combination but remains outside Vite's declared
 ~1.1.5 dependency range. Nitro and TanStack remain unchanged. The permanent
 lock update changes only the two package records and the root Vite declaration;
 CI rechecks the exact committed files and all eight remediated findings.
+
+### Stage 3d.4 — Zod 4 security migration
+
+Both isolated candidate jobs passed with Zod 4.6.7, including basic validation
+contracts, existing tests, both build targets, type checking and managed smoke.
+No source migration was required by those tests. The permanent lock update
+aligns the root and three TanStack copies into one Zod resolution, preserving
+all unrelated package records. Candidate audit: 11 total (2 high, 9 moderate),
+0 production, 0 critical. CI retains the input-boundary checks and now fails
+on any production advisory. The permanent committed combination still requires
+full CI verification. No provider activation or deployment changes.
