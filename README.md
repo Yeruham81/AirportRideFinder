@@ -479,3 +479,19 @@ and deadline; no redirects, retries, booking requests or public activation.
 Report validated immediate prices only, category counts and safe status;
 indicative minima are never offers. CI is mocked. Production IP authorization
 and quote behavior are separate subsequent tests.
+
+Stage 4e.1 runtime: HTTP 200, provider success, 11 categories, 2 immediate
+sandbox quotes (USD 48 and 95), 9 without an immediate price, zero actionable.
+Retire the sandbox probe.
+
+### Stage 4e.2 — controlled GetTransfer production verification
+Only POST /__arf-quote-check/gettransfer-production is active; same private
+bearer, verified staging ingress, all ten flags off, durable quota and distinct
+production token. Same Heathrow -> Central London route, two adults, USD,
+21 days ahead at 14:00 local. One bounded GET to production route_info, no
+redirects, retries, bookings or public activation. Separate positive validated
+book_now prices from indicative minima. Indicative-only is not a bookable
+quote; no booking URL inferred. If HTTP 403, return safe content type category,
+Cloudflare boolean and bounded ray identifier, not upstream body or secrets.
+A successful response verifies the tested production access path, not a
+permanent egress IP guarantee. CI mocked only.

@@ -78,7 +78,7 @@ jobs:
           });
           await verify("sitemap",async()=>{assert.match((await get("/sitemap.xml")).html,/<loc>https:\/\/www\.airportridefinder\.com\/<\/loc>/);});
           await verify("404",async()=>{assert.match((await get("/hostinger-smoke-nonexistent",404)).html,/Page not found/);});
-          for (const path of ["/__arf-ip-diagnostic", "/__arf-budget-probe", "/__arf-supplier-readiness", "/__arf-quote-check/transferise-sandbox", "/__arf-quote-check/transferise-production", "/__arf-quote-check/alps-public", "/__arf-quote-check/alps-sandbox"]) {
+          for (const path of ["/__arf-ip-diagnostic", "/__arf-budget-probe", "/__arf-supplier-readiness", "/__arf-quote-check/transferise-sandbox", "/__arf-quote-check/transferise-production", "/__arf-quote-check/alps-public", "/__arf-quote-check/alps-sandbox", "/__arf-quote-check/gettransfer-sandbox"]) {
             await verify(path+" retired", async()=>{const {res,html}=await get(path,404); assert.equal(html,"Not found"); assert.match(res.headers.get("cache-control")??"",/no-store/i);});
           }
           await verify("supplier readiness POST retired", async()=>{
