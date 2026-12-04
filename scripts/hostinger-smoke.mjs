@@ -30,6 +30,7 @@ delete env.ARF_IP_DIAGNOSTIC_TOKEN;
 delete env.ARF_CLIENT_ID_SECRET;
 delete env.ARF_BUDGET_DIRECTORY;
 delete env.ARF_BUDGET_PROBE_TOKEN;
+delete env.ARF_SUPPLIER_DIAGNOSTIC_TOKEN;
 Object.assign(env, {
   NODE_ENV: "production",
   HOST: "127.0.0.1",
@@ -112,6 +113,10 @@ await withServer({}, async () => {
   const disabled = await fetch(base + "/__arf-budget-probe", { method: "POST", headers: { authorization: "Bearer " + "b".repeat(64) } });
   assert.equal(disabled.status, 404, "budget probe off without explicit token");
   await disabled.text();
+  assert.equal(await check("/__arf-supplier-readiness", 404), "Not found");
+  const diagnostic = await fetch(base + "/__arf-supplier-readiness", { method: "POST" });
+  assert.equal(diagnostic.status, 404);
+  assert.equal(await diagnostic.text(), "Not found");
   const home = await check("/");
   assert.match(home, /Compare Airport Transfer Prices Worldwide/);
   assert.match(home, /content="noindex, nofollow"/i);

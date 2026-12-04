@@ -376,3 +376,15 @@ relocation of the existing brace/balanced-match records. Preserve previously
 locked ignore and semver versions as in the tested Bun candidate; omit unrelated
 npm resolver churn and optional WASM peer additions from Bun. The exact final
 lock combination must pass regular CI. CI now rejects any reported advisory.
+
+### Stage 4c — temporary supplier readiness diagnostic
+
+Managed staging HTTPS POST /__arf-supplier-readiness requires an independent
+64-character lowercase hex bearer token, all ten provider flags explicitly off,
+and a durable preview-login budget. The report contains configuration booleans,
+an IPv4 observation from api.ipify.org and unauthenticated HEAD status for fixed
+supplier origins. No API credentials, booking/quote calls, response bodies or
+redirects are sent/returned; the IP is only in the authorized no-store response.
+HTTP response status proves connectivity to that origin, not API authorization
+or a guaranteed stable/destination-specific egress IP. No supplier activation.
+Remove token and retire route after validation. CI uses mock network only.

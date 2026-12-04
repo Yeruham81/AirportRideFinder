@@ -3,6 +3,7 @@ import "./lib/error-capture";
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { isManagedHosting } from "./search/managed-hosting-policy.server";
+import { supplierReadiness, SUPPLIER_DIAGNOSTIC_PATH } from "./search/supplier-readiness.server";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -71,6 +72,7 @@ export default {
           status: 404, headers: { "Cache-Control": "no-store, private", "X-Robots-Tag": "noindex, nofollow" },
         }));
       }
+      if (pathname === SUPPLIER_DIAGNOSTIC_PATH) return managedResponse(await supplierReadiness(request));
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
       return managedResponse(await normalizeCatastrophicSsrResponse(response));
