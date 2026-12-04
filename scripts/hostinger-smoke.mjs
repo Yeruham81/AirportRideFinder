@@ -7,8 +7,10 @@ import { createServer } from "node:net";
 import { access } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 
-const entry = ".output/server/index.mjs";
+const entry = "server.js";
 await access(entry);
+await access("hostinger-dist/server/index.mjs");
+await access("hostinger-dist/public/");
 
 const socket = createServer();
 socket.listen(0, "127.0.0.1");

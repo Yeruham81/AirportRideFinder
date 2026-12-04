@@ -12,8 +12,8 @@
     "format": "prettier --write .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "build:hostinger": "NITRO_PRESET=node-server vite build",
-    "start": "node .output/server/index.mjs",
+    "build:hostinger": "NITRO_PRESET=node-server vite build && node scripts/prepare-hostinger-output.mjs",
+    "start": "node server.js",
     "test:hostinger": "node scripts/hostinger-smoke.mjs"
   },
   "overrides": {
