@@ -321,3 +321,14 @@ resolutions/overrides are committed; all other lock records are preserved.
 CI verifies all six remediated versions after frozen installs and rejects
 returning findings. Vite, Nitro, TanStack, Zod and seroval-plugins are unchanged.
 Full builds, mocked APIs, type checks and managed smoke remain required.
+
+### Stage 3d.3 — Vite security remediation
+
+The isolated candidate jobs passed with Vite 8.1.6 and launch-editor 2.14.2
+on Bun and npm, including mocked API tests, legacy build, managed Node build,
+type checks and managed smoke. Candidate audit: 12 total (3 high, 9 moderate),
+1 production (high), zero critical. Keep the existing Rolldown 1.2.1 override,
+which passes this tested combination but remains outside Vite's declared
+~1.1.5 dependency range. Nitro and TanStack remain unchanged. The permanent
+lock update changes only the two package records and the root Vite declaration;
+CI rechecks the exact committed files and all eight remediated findings.

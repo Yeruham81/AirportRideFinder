@@ -125,7 +125,7 @@ jobs:
             const report = JSON.parse(readFileSync("audit-"+name+".json","utf8"));
             if (report.error || !report.metadata?.vulnerabilities) throw new Error("Audit unavailable: "+name);
             console.log(name, JSON.stringify(report.metadata.vulnerabilities));
-            for (const pkg of ["cross-spawn","shell-quote","js-yaml","nanoid","source-map-js","seroval"]) {
+            for (const pkg of ["cross-spawn","shell-quote","js-yaml","nanoid","source-map-js","seroval","vite","launch-editor"]) {
               if (report.vulnerabilities?.[pkg]) throw new Error("Remediated dependency regression: "+name+"/"+pkg);
             }
             for (const [pkg, v] of Object.entries(report.vulnerabilities ?? {})) {
