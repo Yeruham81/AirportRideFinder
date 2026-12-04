@@ -97,6 +97,12 @@ await withServer({}, async () => {
     assert.match(html, /content="noindex, nofollow"/i, path);
   }
   assert.match(await check("/gettransfer-preview"), /GetTransfer private preview is disabled/);
+  for (const path of [
+    "/intui-preview", "/intui-preview?pax=0", "/intui-preview?pax=17",
+    "/intui-preview?bags=-1", "/intui-preview?pax=2&bags=1",
+  ]) {
+    assert.match(await check(path), /This preview is disabled/, path);
+  }
   assert.match(await check("/robots.txt"), /Disallow: \/_serverFn/);
   assert.match(await check("/sitemap.xml"), /<loc>https:\/\/www\.airportridefinder\.com\/<\/loc>/);
   assert.match(await check("/hostinger-smoke-nonexistent", 404), /Page not found/);

@@ -85,7 +85,13 @@ export const lockIntuiPreview = createServerFn({ method: "POST" })
   });
 
 export const loadIntuiPreview = createServerFn({ method: "POST" })
-  .validator((input: unknown) => previewSearchSchema.parse(input))
+  // Missing/invalid URL parameters are normal on a preview landing page.
+  // Keep strict schema validation, but return a safe sentinel instead of
+  // throwing before the disabled/configuration/authentication gates run.
+  .validator((input: unknown) => {
+    const parsed = previewSearchSchema.safeParse(input);
+    return parsed.success ? parsed.data : null;
+  })
   .handler(async ({ data }) => {
     preventCaching();
     if (!previewConfigured()) {
@@ -100,6 +106,7 @@ export const loadIntuiPreview = createServerFn({ method: "POST" })
       return { kind: "authentication_required" as const };
     }
 
+    if (data === null) return { kind: "invalid" as const, errors: {} };
     const built = buildRequest(data);
     if (!built.ok) return { kind: "invalid" as const, errors: built.errors };
     if (!consumePreviewLimit("search", token)) {
