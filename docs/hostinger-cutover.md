@@ -41,12 +41,12 @@ These are observations, not an authorization to activate suppliers.
   routing to the previous host; verify both families against actual target.
 - Confirm SSL and HTTP-to-HTTPS redirects for apex and www, canonical
   https://www.airportridefinder.com/, no unexpected redirect destinations.
-  Check the temporary hostname remains noindex. Establish canonical apex
+  If the temporary hostname remains assigned, check it stays noindex. hPanel has replaced it with the final hostname; do not probe an unassigned hostname. Establish canonical apex
   redirect once supported. Do not redirect the production domain to staging.
 - Read Hostinger deployment status and settings again; verify the expected
   branch/commit. Only after routing is confirmed, apply PR label
   verify-hostinger-production-locked to run the opt-in locked-site workflow.
-  It performs small GET/HEAD observations only; no provider RPCs, credentials,
+  It performs small GET observations and two bounded oversized requests to a nonexistent RPC ID; no provider RPCs, credentials,
   bookings, or supplier traffic. It is intentionally not a DNS change trigger.
 - Validate the final hostname's actual proxy trust, native peer behavior,
   overwritten client IP (IPv4 and IPv6 where available), and direct-origin

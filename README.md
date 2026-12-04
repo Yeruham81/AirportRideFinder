@@ -724,3 +724,10 @@ runner connection and final ingress trust unverified. No WAF controls exposed
 by connector. Prepare the locked-first [cutover runbook](docs/hostinger-cutover.md)
 and opt-in production HTTP workflow. Do not apply its label before authorized
 domain connection. No app, SEO, supplier, DNS or hosting settings changes.
+
+Production cutover: operator changed IONOS records and connected the final
+hostname in hPanel. Hostinger confirmed the Node application was renamed,
+SSL and HTTPS redirect active, and CDN enabled with operator approval.
+Adapt locked-production verification to the final apex and www only, reusing
+strict staging CSP checks, bounded nonexistent-RPC body checks, cache and
+private-path checks. No provider activation, HSTS, DNS or application changes.

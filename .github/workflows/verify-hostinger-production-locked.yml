@@ -27,26 +27,54 @@ jobs:
           setDefaultAutoSelectFamily(false);
           const base="https://www.airportridefinder.com";
           const apex="https://airportridefinder.com";
-          const staging="https://sleek-darkslateblue-narwhal-07.hostingersite.com";
           const flags=[["/alps-preview",/Sandbox preview is disabled/],["/gettransfer-preview",/GetTransfer private preview is disabled/],["/gettransfer-production-preview",/Production preview is off/],["/intui-preview",/This preview is disabled/],["/transferise-preview",/Transferise preview is disabled/],["/transferise-production-preview",/Transferise preview is disabled/]];
           console.log("Authoritative NS observation",await resolveNs("airportridefinder.com"));
-          for(const host of [base,apex,staging])console.log("DNS families",host,[...new Set((await lookup(new URL(host).hostname,{all:true})).map(x=>x.family))]);
+          for(const host of [base,apex])console.log("DNS families",host,[...new Set((await lookup(new URL(host).hostname,{all:true})).map(x=>x.family))]);
           async function get(url){
             const r=await fetch(url,{redirect:"manual",signal:AbortSignal.timeout(12000)});
             console.log("HTTP",new URL(url).hostname,new URL(url).pathname,r.status);
             return r;
           }
+          // Hostinger may append a separate, additional CSP policy.
+          // Require the exact application directives in one policy, and allow
+          // only the observed, valueless upgrade-insecure-requests addition.
+          function verifyCsp(value,label) {
+            const required=new Set(["object-src 'none'","base-uri 'self'","frame-ancestors 'none'","form-action 'self'","connect-src 'self' https://booking.alps2alps.com"]);
+            const upgrade="upgrade-insecure-requests";
+            const policies=(value??"").split(",").map(p=>p.split(";").map(d=>d.trim().replace(/\s+/g," ")).filter(Boolean));
+            const primary=policies.filter(p=>p.some(d=>required.has(d)));
+            assert.equal(primary.length,1,label+" expected one complete application CSP");
+            assert.equal(policies.length<=2,true,label+" unexpected additional CSP policies");
+            const directives=primary[0];
+            assert.equal(new Set(directives).size,directives.length,label+" duplicate CSP directive");
+            for(const d of required)assert.ok(directives.includes(d),label+" missing exact directive: "+d);
+            for(const d of directives)assert.ok(required.has(d)||d===upgrade,label+" unexpected CSP directive: "+d);
+            const additional=policies.filter(p=>p!==directives);
+            for(const p of additional)assert.deepEqual(p,[upgrade],label+" unexpected additional CSP policy");
+            assert.ok(policies.flat().filter(d=>d===upgrade).length<=1,label+" duplicate upgrade policy");
+          }
+          // Exercise the verifier itself, including weakened/missing policies.
+          const expectedCsp="object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'; connect-src 'self' https://booking.alps2alps.com";
+          verifyCsp(expectedCsp,"baseline");
+          verifyCsp(expectedCsp+", upgrade-insecure-requests","separate edge policy");
+          verifyCsp(expectedCsp+"; upgrade-insecure-requests","merged edge policy");
+          for(const invalid of [expectedCsp.replace("object-src 'none'","object-src *"),expectedCsp.replace("frame-ancestors 'none'; ",""),expectedCsp+"; script-src *",expectedCsp+", default-src *",expectedCsp+"; object-src 'none'"]){
+            assert.throws(()=>verifyCsp(invalid,"negative self-test"));
+          }
+          console.log("PASS CSP verifier self-tests");
           function locked(r){
             assert.match(r.headers.get("x-robots-tag")??"",/noindex/i);
             assert.match(r.headers.get("cache-control")??"",/no-store/i);
             assert.match(r.headers.get("cache-control")??"",/private/i);
             assert.equal(r.headers.get("x-content-type-options"),"nosniff");
             assert.equal(r.headers.get("x-frame-options"),"DENY");
-            const csp=(r.headers.get("content-security-policy")??"").split(",").map(p=>p.split(";").map(s=>s.trim()).filter(Boolean));
-            const expected=["object-src 'none'","base-uri 'self'","frame-ancestors 'none'","form-action 'self'","connect-src 'self' https://booking.alps2alps.com"];
-            assert.ok(csp.some(p=>expected.every(d=>p.includes(d))),"required CSP directives");
-            assert.match(r.headers.get("permissions-policy")??"",/camera=\(\)/);
-            assert.ok(!/\b(?:hit|stale)\b/i.test(r.headers.get("x-hcdn-cache-status")??""));
+            verifyCsp(r.headers.get("content-security-policy"),"production");
+            assert.match(r.headers.get("content-security-policy-report-only")??"",/script-src 'self'(?:;|$)/);
+            assert.equal(r.headers.get("referrer-policy"),"strict-origin-when-cross-origin");
+            assert.equal(r.headers.get("permissions-policy"),"camera=(), microphone=(), geolocation=(), payment=(), usb=()");
+            for(const h of ["x-cache","x-hcdn-cache-status","cf-cache-status"]){
+              assert.ok(!/\b(?:hit|stale)\b/i.test(r.headers.get(h)??""),h);
+            }
             const age=r.headers.get("age");assert.ok(age===null||Number(age)===0);
             console.log("EDGE",JSON.stringify({cache:r.headers.get("x-hcdn-cache-status"),hsts:r.headers.get("strict-transport-security")}));
           }
@@ -75,8 +103,7 @@ jobs:
             assert.ok([base+"/",apex+"/"].includes(dest.href),"unexpected redirect target");
             await r.body?.cancel();
           }
-          const s=await get(staging+"/");assert.equal(s.status,200);locked(s);
-          assert.match(await s.text(),/Live search is being prepared/);
+          // hPanel replaced the temporary hostname; do not probe an unassigned host.
           for(const [path,copy] of flags){
             const r=await get(base+path);assert.equal(r.status,200);locked(r);
             const text=await r.text();assert.match(text,copy);assert.match(text,/noindex/i);
@@ -85,7 +112,22 @@ jobs:
           const robots=await get(base+"/robots.txt");assert.equal(robots.status,200);
           const rules=await robots.text();if(!/User-agent: \*\s+Disallow: \/\s*$/i.test(rules))console.log("PENDING: verify host robots override in hPanel");
           const sitemap=await get(base+"/sitemap.xml");assert.equal(sitemap.status,200);assert.match(await sitemap.text(),/<loc>https:\/\/www\.airportridefinder\.com\/<\/loc>/);
-          for(const path of ["/.env","/.git/config","/hostinger-runtime.js","/private-arf/rate-limits.sqlite"]){
+          // Small, bounded requests to a deliberately nonexistent RPC ID.
+          // No actual supplier function, credentials or quote calls.
+          for(const chunked of [false,true]){
+            const bytes=new Uint8Array(65537).fill(32);
+            const body=chunked?new ReadableStream({start(c){c.enqueue(bytes.subarray(0,32768));c.enqueue(bytes.subarray(32768));c.close();}}):bytes;
+            const r=await fetch(base+"/_serverFn/arf-stage5e3c-nonexistent",{method:"POST",redirect:"manual",headers:{"content-type":"application/json","origin":base,"sec-fetch-site":"same-origin","x-tsr-serverfn":"true"},body,...(chunked?{duplex:"half"}:{}),signal:AbortSignal.timeout(15000)});
+            assert.equal(r.status,413);assert.equal(await r.text(),"Request body too large");locked(r);assert.equal(r.headers.get("set-cookie"),null);
+            console.log("PASS RPC size ceiling",chunked?"streamed":"declared");
+          }
+          for(const path of ["/","/search","/gettransfer-preview","/hostinger-smoke-nonexistent"]){
+            const r=await get(base+path);assert.equal(r.status,path.includes("nonexistent")?404:200);locked(r);await r.body?.cancel();
+          }
+          for(const path of ["/__arf-ip-diagnostic","/__arf-budget-probe","/__arf-supplier-readiness"]){
+            const r=await get(base+path);assert.equal(r.status,404);locked(r);assert.equal(await r.text(),"Not found");
+          }
+          for(const path of ["/.env","/.env.example","/.git/config","/hostinger-runtime.js","/hostinger-dist/server/index.mjs","/scripts/managed-budget-store.mjs","/private-arf/rate-limits.sqlite"]){
             const r=await get(base+path);await r.body?.cancel();assert.ok([403,404].includes(r.status),path);
           }
           console.log("PASS locked production HTTP observations only. No supplier access authorized. IPv6, origin trust, WAF and release gates require separate verification.");
