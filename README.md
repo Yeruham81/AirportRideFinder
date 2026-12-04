@@ -388,3 +388,10 @@ redirects are sent/returned; the IP is only in the authorized no-store response.
 HTTP response status proves connectivity to that origin, not API authorization
 or a guaranteed stable/destination-specific egress IP. No supplier activation.
 Remove token and retire route after validation. CI uses mock network only.
+
+Hostinger staging TLS termination was observed in the private rejection log.
+External HTTP with a forged HTTPS forwarding header redirected to HTTPS; HTTPS
+with a forged HTTP header arrived as a single HTTPS forwarding header. Accept
+that exact header on internal HTTP only from the native loopback socket and
+only on the verified staging hostname, with all existing authentication and
+budget checks intact. Revalidate this trust boundary if ingress changes.

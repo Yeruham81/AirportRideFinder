@@ -32,7 +32,7 @@ describe("temporary managed supplier readiness", () => {
       expect(warn).toHaveBeenCalledTimes(1);
       expect(warn.mock.calls[0]?.[0]).toBe("ARF supplier readiness rejected");
       expect(JSON.parse(String(warn.mock.calls[0]?.[1]))).toEqual({
-        hostnameMatches: true, requestHttps: false, forwardedProtoHttps: true,
+        hostnameMatches: true, requestHttps: false, forwardedProtoHttps: true, localProxyPeer: false,
         tokenConfigured: true, tokenDistinct: true, authorizationPresent: true, authorizationMatches: true,
       });
       expect(JSON.stringify(warn.mock.calls)).not.toContain(token);
@@ -50,6 +50,35 @@ describe("temporary managed supplier readiness", () => {
       [request(), {...env, ARF_SUPPLIER_DIAGNOSTIC_TOKEN: ""}, true],
     ] as const) expect((await supplierReadiness(req, config, managed, network, reserve)).status).toBe(404);
     expect(network).not.toHaveBeenCalled(); expect(reserve).not.toHaveBeenCalled();
+  });
+  it("accepts a single HTTPS forwarding header only from a native loopback peer on the verified staging host", async () => {
+    const network = vi.fn<typeof fetch>(async url => String(url) === "https://api.ipify.org/" ?
+      new Response("203.0.113.5") : new Response(null, { status: 200 }));
+    const reserve = vi.fn(() => true);
+    function proxyRequest(peer: string | undefined, proto: string | undefined, hostname = "sleek-darkslateblue-narwhal-07.hostingersite.com", auth = "Bearer " + token) {
+      const headers = new Headers({ authorization: auth, "x-forwarded-for": "127.0.0.1", forwarded: "proto=https" });
+      if (proto !== undefined) headers.set("x-forwarded-proto", proto);
+      return Object.assign(new Request("http://" + hostname + SUPPLIER_DIAGNOSTIC_PATH, { method: "POST", headers }), {
+        runtime: { node: { req: { socket: { remoteAddress: peer } } } }, ip: "127.0.0.1",
+      });
+    }
+    for (const req of [
+      proxyRequest(undefined, "https"), proxyRequest("8.8.8.8", "https"),
+      proxyRequest("10.0.0.1", "https"), proxyRequest("127.0.0.2", "https"),
+      proxyRequest("127.0.0.1", undefined), proxyRequest("127.0.0.1", "http"),
+      proxyRequest("127.0.0.1", "https, http"), proxyRequest("127.0.0.1", "https, https"),
+      proxyRequest("127.0.0.1", "https", "example.test"),
+      proxyRequest("127.0.0.1", "https", undefined, ""),
+    ]) {
+      expect((await supplierReadiness(req, env, true, network, reserve)).status).toBe(404);
+    }
+    expect(network).not.toHaveBeenCalled(); expect(reserve).not.toHaveBeenCalled();
+    expect((await supplierReadiness(proxyRequest("127.0.0.1", "https"), env, false, network, reserve)).status).toBe(404);
+    for (const peer of ["127.0.0.1", "::1", "::ffff:127.0.0.1"]) {
+      expect((await supplierReadiness(proxyRequest(peer, "https"), env, true, network, reserve)).status).toBe(200);
+    }
+    expect(reserve).toHaveBeenCalledTimes(3);
+    expect(network).toHaveBeenCalledTimes(21);
   });
   it("requires every explicit off flag and a durable budget", async () => {
     const network = vi.fn<typeof fetch>();

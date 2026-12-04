@@ -100,7 +100,19 @@ export async function supplierReadiness(request: Request, env: Env = process.env
   const distinct = configured && token !== env["ARF_CLIENT_ID_SECRET"] &&
     token !== env["INTUI_PREVIEW_ACCESS_PASSWORD"] && token !== env["INTUI_PREVIEW_SESSION_SECRET"];
   const matched = configured && equalToken(authorization, "Bearer " + token);
-  if (!managed || url.hostname !== STAGING_HOST || url.protocol !== "https:" ||
+  // Hostinger terminates TLS before forwarding to the Node listener. The
+  // staging HTTP->HTTPS redirect and X-Forwarded-Proto overwrite were verified
+  // externally. Trust a single exact header only from the native loopback
+  // socket, never from request.ip, Forwarded or X-Forwarded-For.
+  const native = request as Request & {
+    runtime?: { node?: { req?: { socket?: { remoteAddress?: string } } } };
+  };
+  const peer = normalizeClientIp(native.runtime?.node?.req?.socket?.remoteAddress);
+  const localProxyPeer = peer === "127.0.0.1" || peer === "::1";
+  const forwardedProtoHttps = request.headers.get("x-forwarded-proto") === "https";
+  const secureTransport = url.protocol === "https:" ||
+    (url.protocol === "http:" && localProxyPeer && forwardedProtoHttps);
+  if (!managed || url.hostname !== STAGING_HOST || !secureTransport ||
       url.pathname !== SUPPLIER_DIAGNOSTIC_PATH || url.search || request.method !== "POST" ||
       !configured || !distinct || !matched) {
     // Temporary private server log, never in the response. Bounded to one
@@ -112,7 +124,7 @@ export async function supplierReadiness(request: Request, env: Env = process.env
         console.warn("ARF supplier readiness rejected", JSON.stringify({
           hostnameMatches: url.hostname === STAGING_HOST,
           requestHttps: url.protocol === "https:",
-          forwardedProtoHttps: request.headers.get("x-forwarded-proto") === "https",
+          forwardedProtoHttps, localProxyPeer,
           tokenConfigured: configured,
           tokenDistinct: distinct,
           authorizationPresent: authorization.length > 0,
