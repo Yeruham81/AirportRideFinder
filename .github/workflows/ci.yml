@@ -24,6 +24,8 @@ jobs:
         run: bunx vitest run
       - name: Production build (regenerates TanStack route types)
         run: bun run build
+      - name: Confirm default output is not relocated
+        run: test -d .output && test ! -e hostinger-dist
       - name: Type check
         run: bunx tsc --noEmit --project tsconfig.json
 
@@ -45,7 +47,9 @@ jobs:
       - name: Install locked dependencies
         run: bun install --frozen-lockfile
       - name: Build Node.js production server
-        run: bun run build:hostinger
+        env:
+          NITRO_PRESET: node-server
+        run: bun run build
       - name: Type check Node build
         run: bunx tsc --noEmit --project tsconfig.json
       - name: Smoke test production server without provider credentials
@@ -67,7 +71,9 @@ jobs:
       - name: Unit tests (mocked APIs)
         run: npm test
       - name: Build Node.js production server
-        run: npm run build:hostinger
+        env:
+          NITRO_PRESET: node-server
+        run: npm run build
       - name: Type check Node build
         run: npm exec -- tsc --noEmit --project tsconfig.json
       - name: Smoke test production server without provider credentials

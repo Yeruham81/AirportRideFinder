@@ -6,8 +6,8 @@
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 
-// Keep the existing Lovable target for the ordinary build. Only the explicit
-// Hostinger build opts into a Node.js server; do not register Nitro twice.
+// Keep the existing Lovable target by default. The explicit Hostinger command
+// or NITRO_PRESET=node-server selects Node; do not register Nitro twice.
 export default defineConfig({
   ...(process.env["NITRO_PRESET"] === "node-server"
     ? { nitro: { preset: "node-server" as const } }

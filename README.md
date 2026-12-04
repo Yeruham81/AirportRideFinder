@@ -101,7 +101,8 @@ Existing preview documentation remains under `src/providers/`.
 
 ## Hostinger migration — stage 1 (no deployment)
 
-The ordinary `bun run build` remains the Lovable/Cloudflare build. The explicit
+The ordinary `bun run build` remains the Lovable/Cloudflare build unless
+`NITRO_PRESET=node-server` is explicitly set. The explicit
 Node target keeps the same app, server entry, routes and locked dependencies:
 
 ```sh
@@ -112,7 +113,9 @@ bun run start
 ```
 
 Use Node.js 24 as the runtime and Bun as the package manager if available in
-hPanel. Build command: `bun run build:hostinger`. Nitro initially builds `.output`, then the Hostinger build moves the complete
+hPanel. If custom scripts are not listed, use `bun run build` and set
+`NITRO_PRESET=node-server` in the Hostinger environment. The custom command
+`bun run build:hostinger` remains available for CLI use. Nitro initially builds `.output`, then the Hostinger build moves the complete
 output to `hostinger-dist/`. Use the tracked root entry `hostinger-start.js` and leave
 hPanel Output directory empty (None), so it deploys the application root. The runtime must honor the assigned
 PORT; do not use Vite preview for production. Keep the existing Bun lockfile.
@@ -155,3 +158,12 @@ application instead: Framework Other, npm, Node.js 24, build
 the public assets remain adjacent to its server directory. Do not
 select `hostinger-dist/public` as the output or serve source files directly.
 The smoke test runs this same launcher and checks SSR and static assets.
+
+### Hostinger manual setup (standard build command)
+
+Select Other / Bun / Node.js 24, `bun run build`, output directory None,
+and entry file `hostinger-start.js`. Set the non-secret environment variable
+`NITRO_PRESET=node-server` for both build and runtime. Without that variable,
+the standard build deliberately keeps the original Lovable target. CI exercises
+the exact standard command with the variable for both Bun and npm, while the
+ordinary CI job verifies that the default output is not relocated.
