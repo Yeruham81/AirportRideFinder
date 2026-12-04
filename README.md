@@ -510,3 +510,27 @@ or bookings. Existing strict normalization unchanged. Return verified numeric
 prices/counts or aggregate rejection diagnostics; no raw data, identifiers,
 provider URLs, tracking claim or secrets. All offers non-actionable. The two
 bags are a normalization capacity filter, not an extra API request parameter.
+
+Stage 4e.3 runtime: Intui returned 56 eligible non-actionable prices (USD
+106.44–469.07), nine omitted records, and trackingVerified=false for Heathrow
+-> Central London, 2026-12-25 14:00, two adults/two-bag capacity filter.
+All seven controlled supplier quote checks succeeded on managed staging.
+
+### Stage 4 closure — retire temporary diagnostics
+Remove the final Intui probe implementation and its temporary unit tests.
+All ten historical diagnostic paths return a hard 404 (GET and POST), including
+with stale test credentials in built-server smoke. External deployment check
+verifies both HTTP methods and no-store/noindex headers. Remove the temporary
+ARF_QUOTE_CHECK_TOKEN from hPanel before redeploying; also remove any remaining
+ARF_IP_DIAGNOSTIC_TOKEN, ARF_BUDGET_PROBE_TOKEN or ARF_SUPPLIER_DIAGNOSTIC_TOKEN.
+Keep the provider credentials, preview secrets, ARF_CLIENT_ID_SECRET and
+ARF_BUDGET_DIRECTORY. All ten activation flags must remain false. Managed
+provider isolation, noindex and private budget infrastructure remain unchanged.
+Do not merge or cut over DNS on the basis of these quote checks alone.
+
+Remaining rollout gates: stage 5 regression/browser/performance checks,
+Alps browser CORS and supplier rate-limit/usage policy verification, edge/WAF
+coverage, production ingress and IP trust validation, deployment/rollback,
+SEO and monitoring. Transferise and Alps public referral URL validations do
+not establish credited conversions. GetTransfer and Intui booking/referral
+attribution remains unverified and these integrations stay non-actionable.

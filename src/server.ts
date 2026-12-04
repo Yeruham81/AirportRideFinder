@@ -3,7 +3,6 @@ import "./lib/error-capture";
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { isManagedHosting } from "./search/managed-hosting-policy.server";
-import { intuiQuoteCheck, INTUI_CHECK } from "./search/intui-quote-check.server";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -74,12 +73,12 @@ export default {
           pathname === "/__arf-quote-check/alps-public" ||
           pathname === "/__arf-quote-check/alps-sandbox" ||
           pathname === "/__arf-quote-check/gettransfer-sandbox" ||
-          pathname === "/__arf-quote-check/gettransfer-production") {
+          pathname === "/__arf-quote-check/gettransfer-production" ||
+          pathname === "/__arf-quote-check/intui") {
         return managedResponse(new Response("Not found", {
           status: 404, headers: { "Cache-Control": "no-store, private", "X-Robots-Tag": "noindex, nofollow" },
         }));
       }
-      if (pathname === INTUI_CHECK) return managedResponse(await intuiQuoteCheck(request));
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
       return managedResponse(await normalizeCatastrophicSsrResponse(response));

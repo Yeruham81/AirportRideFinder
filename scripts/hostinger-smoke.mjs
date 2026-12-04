@@ -195,7 +195,7 @@ await withServer({
     assert.match(retiredSupplier.headers.get("x-robots-tag") ?? "", /noindex/);
     assert.equal(await retiredSupplier.text(), "Not found");
   }
-  for (const path of ["/__arf-quote-check/transferise-sandbox", "/__arf-quote-check/transferise-production", "/__arf-quote-check/alps-public", "/__arf-quote-check/alps-sandbox", "/__arf-quote-check/gettransfer-sandbox", "/__arf-quote-check/gettransfer-production"]) {
+  for (const path of ["/__arf-quote-check/transferise-sandbox", "/__arf-quote-check/transferise-production", "/__arf-quote-check/alps-public", "/__arf-quote-check/alps-sandbox", "/__arf-quote-check/gettransfer-sandbox", "/__arf-quote-check/gettransfer-production", "/__arf-quote-check/intui"]) {
     for (const method of ["GET","POST"]) {
       const res = await fetch(base+path,{method,headers:{authorization:"Bearer "+"d".repeat(64),"x-forwarded-proto":"https"}});
       assert.equal(res.status,404);assert.equal(await res.text(),"Not found");
