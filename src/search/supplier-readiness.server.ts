@@ -42,19 +42,19 @@ export function supplierConfiguration(env: Env) {
   return {
     allFlagsOff: flags.every(k => env[k] === "false"),
     previewSecretsReady: previewSecretsReady({
-      accessPassword: env.INTUI_PREVIEW_ACCESS_PASSWORD,
-      sessionSecret: env.INTUI_PREVIEW_SESSION_SECRET,
+      accessPassword: env["INTUI_PREVIEW_ACCESS_PASSWORD"],
+      sessionSecret: env["INTUI_PREVIEW_SESSION_SECRET"],
     }),
-    budgetSecretReady: tokenFormat(env.ARF_CLIENT_ID_SECRET),
-    budgetDirectorySet: present(env.ARF_BUDGET_DIRECTORY),
+    budgetSecretReady: tokenFormat(env["ARF_CLIENT_ID_SECRET"]),
+    budgetDirectorySet: present(env["ARF_BUDGET_DIRECTORY"]),
     keys: {
-      transferiseSandbox: /^tfx_test_[A-Za-z0-9_-]+$/.test(env.TRANSFERISE_SANDBOX_API_KEY?.trim() ?? "") &&
-        (env.TRANSFERISE_SANDBOX_API_KEY?.trim().length ?? 0) <= 512,
-      transferiseProduction: isTransferiseProductionKey(env.TRANSFERISE_PRODUCTION_API_KEY?.trim()),
-      gettransferSandbox: present(env.GETTRANSFER_SANDBOX_TOKEN),
-      gettransferProduction: present(env.GETTRANSFER_PRODUCTION_TOKEN),
-      intui: present(env.INTUI_API_KEY),
-      alpsSandbox: present(env.ALPS2ALPS_SANDBOX_API_KEY) && present(env.ALPS2ALPS_SANDBOX_API_SECRET),
+      transferiseSandbox: /^tfx_test_[A-Za-z0-9_-]+$/.test(env["TRANSFERISE_SANDBOX_API_KEY"]?.trim() ?? "") &&
+        (env["TRANSFERISE_SANDBOX_API_KEY"]?.trim().length ?? 0) <= 512,
+      transferiseProduction: isTransferiseProductionKey(env["TRANSFERISE_PRODUCTION_API_KEY"]?.trim()),
+      gettransferSandbox: present(env["GETTRANSFER_SANDBOX_TOKEN"]),
+      gettransferProduction: present(env["GETTRANSFER_PRODUCTION_TOKEN"]),
+      intui: present(env["INTUI_API_KEY"]),
+      alpsSandbox: present(env["ALPS2ALPS_SANDBOX_API_KEY"]) && present(env["ALPS2ALPS_SANDBOX_API_SECRET"]),
       alpsPublicRequiresKey: false,
     },
   };
@@ -93,11 +93,11 @@ export async function supplierReadiness(request: Request, env: Env = process.env
   reserve = () => consumeManagedPreviewBudget("login", undefined, Date.now()),
 ): Promise<Response> {
   const url = new URL(request.url);
-  const token = env.ARF_SUPPLIER_DIAGNOSTIC_TOKEN;
+  const token = env["ARF_SUPPLIER_DIAGNOSTIC_TOKEN"];
   if (!managed || url.hostname !== STAGING_HOST || url.protocol !== "https:" ||
       url.pathname !== SUPPLIER_DIAGNOSTIC_PATH || url.search || request.method !== "POST" ||
-      !tokenFormat(token) || token === env.ARF_CLIENT_ID_SECRET ||
-      token === env.INTUI_PREVIEW_ACCESS_PASSWORD || token === env.INTUI_PREVIEW_SESSION_SECRET ||
+      !tokenFormat(token) || token === env["ARF_CLIENT_ID_SECRET"] ||
+      token === env["INTUI_PREVIEW_ACCESS_PASSWORD"] || token === env["INTUI_PREVIEW_SESSION_SECRET"] ||
       !equalToken(request.headers.get("authorization") ?? "", "Bearer " + token)) return response(404);
   const configuration = supplierConfiguration(env);
   if (!configuration.allFlagsOff) return response(409, { configuration, status: "activation_flags_not_off" });
