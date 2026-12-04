@@ -1,4 +1,4 @@
-// Node 24 only. Candidate durable store; NOT wired into supplier gateways yet.
+// Node 24 only. Durable managed-host budget store.
 // Valid only on a verified local filesystem shared by every app process.
 import { DatabaseSync } from "node:sqlite";
 import { closeSync, lstatSync, openSync, realpathSync } from "node:fs";

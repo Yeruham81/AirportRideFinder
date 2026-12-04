@@ -28,6 +28,7 @@ for (const key of Object.keys(env)) {
 }
 delete env.ARF_IP_DIAGNOSTIC_TOKEN;
 delete env.ARF_CLIENT_ID_SECRET;
+delete env.ARF_BUDGET_DIRECTORY;
 Object.assign(env, {
   NODE_ENV: "production",
   HOST: "127.0.0.1",

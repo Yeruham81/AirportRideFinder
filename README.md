@@ -249,3 +249,26 @@ passing test alone does not prove every production worker shares the same
 physical filesystem. Confirm topology with Hostinger; if network/distributed
 storage is involved, select a shared transactional database (e.g. MySQL) instead.
 No new secret, database or provider activation is required for this code-only stage.
+
+### Stage 3c.2/3c.3 — Hostinger verification and integration
+
+Host-side testing succeeded with Node 24.22.3, SQLite, an ext-family
+filesystem and private directory mode 0700. Four processes passed the
+concurrency and persistence checks. Hostinger support confirmed the account
+filesystem is shared between application processes, private storage outside
+hbuilds/public_html persists, and direct public Node listener connections are
+unsupported. Physical server placement is not guaranteed. X-Real-IP is the
+CDN connecting address, possibly an upstream proxy, not authenticated identity.
+The tested staging hostname is now approved for candidate budget-key resolution
+only with a native loopback socket. Production host verification remains open.
+
+The managed launcher installs a Node-only lazy SQLite bridge; public and all
+private preview limits dispatch to it on managed hosting and deny on any
+failure, never falling back to memory. Preview session identifiers are HMACed
+before storage. Legacy hosting retains its existing in-memory limits.
+Set ARF_BUDGET_DIRECTORY to the tested absolute private path and
+ARF_CLIENT_ID_SECRET to a fresh 64-character random hex secret in hPanel only.
+The database is lazily opened on actual budget use; provider isolation remains
+unconditional. CI tests dispatch, bridge storage and existing staging smoke.
+The next step must verify the deployed runtime integration with synthetic
+requests and WAF/edge protection before suppliers are enabled.

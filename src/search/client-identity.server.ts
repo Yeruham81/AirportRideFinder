@@ -1,9 +1,14 @@
 import { isManagedHosting } from "./managed-hosting-policy.server";
 
-// No forwarding header is an identity without an independently verified
-// ingress contract. Keep this code gate false until the host confirms that
-// only its trusted proxy can reach the Node listener and overwrites X-Real-IP.
-const HOSTINGER_INGRESS_VERIFIED = false;
+// Hostinger confirmed proxy-only public ingress, and staging tests observed
+// X-Real-IP overwrite. Treat it as a network budget key, not user identity.
+// Only the tested staging hostname is approved here; revalidate CDN routing
+// and header behavior on the production domain before enabling suppliers.
+const VERIFIED_HOSTINGER_HOST = "sleek-darkslateblue-narwhal-07.hostingersite.com";
+function verifiedStagingIngress(request: Request): boolean {
+  try { return new URL(request.url).hostname === VERIFIED_HOSTINGER_HOST; }
+  catch { return false; }
+}
 
 type NativeRequest = Request & {
   runtime?: { node?: { req?: { socket?: { remoteAddress?: string } } } };
@@ -72,7 +77,7 @@ const hex = (bytes: ArrayBuffer) =>
 export async function clientBudgetKey(
   request: Request,
   managed = isManagedHosting(),
-  ingressVerified = HOSTINGER_INGRESS_VERIFIED,
+  ingressVerified = managed && verifiedStagingIngress(request),
   secret = process.env["ARF_CLIENT_ID_SECRET"],
 ): Promise<string | null> {
   const ip = resolveClientIp(request, managed, ingressVerified);

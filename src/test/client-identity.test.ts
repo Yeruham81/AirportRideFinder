@@ -23,6 +23,15 @@ describe("client identity", () => {
     expect(resolveClientIp(r, true)).toBeNull();
     expect(await clientBudgetKey(r, true, false, secret)).toBeNull();
   });
+  it("defaults to the tested staging hostname only, still requires a native local peer", async () => {
+    const headers = { "x-real-ip": "8.8.8.8" };
+    const r = Object.assign(new Request("https://sleek-darkslateblue-narwhal-07.hostingersite.com/", { headers }), {
+      runtime: { node: { req: { socket: { remoteAddress: "127.0.0.1" } } } },
+    });
+    expect(await clientBudgetKey(r, true, undefined, secret)).toMatch(/^[a-f0-9]{64}$/);
+    expect(await clientBudgetKey(request(headers, "127.0.0.1"), true, undefined, secret)).toBeNull();
+    expect(await clientBudgetKey(new Request(r.url, { headers }), true, undefined, secret)).toBeNull();
+  });
   it("accepts only a verified local native peer and single valid real-IP header", () => {
     const h = { "x-real-ip": "8.8.8.8", "x-forwarded-for": "198.51.100.77", "cf-connecting-ip": "203.0.113.88", "forwarded": "for=198.51.100.77" };
     for (const peer of ["127.0.0.1", "::1", "::ffff:127.0.0.1"]) {
