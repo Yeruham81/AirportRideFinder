@@ -118,7 +118,7 @@ await withServer({}, async () => {
   const diagnostic = await fetch(base + "/__arf-supplier-readiness", { method: "POST" });
   assert.equal(diagnostic.status, 404);
   assert.equal(await diagnostic.text(), "Not found");
-  for (const path of ["/__arf-quote-check/transferise-sandbox", "/__arf-quote-check/transferise-production"]) {
+  for (const path of ["/__arf-quote-check/transferise-sandbox", "/__arf-quote-check/transferise-production", "/__arf-quote-check/alps-public"]) {
     assert.equal(await check(path, 404), "Not found");
     const denied = await fetch(base + path, {method:"POST", headers:{authorization:"Bearer "+"a".repeat(64),"x-forwarded-proto":"https"}});
     assert.equal(denied.status,404);
@@ -166,6 +166,7 @@ await withServer({
   ARF_IP_DIAGNOSTIC_TOKEN: "a".repeat(64),
   ARF_BUDGET_PROBE_TOKEN: "b".repeat(64),
   ARF_SUPPLIER_DIAGNOSTIC_TOKEN: "c".repeat(64),
+  ARF_QUOTE_CHECK_TOKEN: "d".repeat(64),
   PUBLIC_TRANSFER_SEARCH_ENABLED: "true",
   TRANSFERISE_PUBLIC_ENABLED: "false",
   ALPS2ALPS_PUBLIC_ENABLED: "true",
@@ -193,6 +194,13 @@ await withServer({
     assert.match(retiredSupplier.headers.get("cache-control") ?? "", /no-store/);
     assert.match(retiredSupplier.headers.get("x-robots-tag") ?? "", /noindex/);
     assert.equal(await retiredSupplier.text(), "Not found");
+  }
+  for (const path of ["/__arf-quote-check/transferise-sandbox", "/__arf-quote-check/transferise-production"]) {
+    for (const method of ["GET","POST"]) {
+      const res = await fetch(base+path,{method,headers:{authorization:"Bearer "+"d".repeat(64),"x-forwarded-proto":"https"}});
+      assert.equal(res.status,404);assert.equal(await res.text(),"Not found");
+      assert.match(res.headers.get("cache-control")??"",/no-store/);
+    }
   }
   const retired = await fetch(base + "/__arf-ip-diagnostic", {
     method: "POST",

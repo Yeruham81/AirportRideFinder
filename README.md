@@ -422,3 +422,19 @@ requires explicit test=false. Return offer count, prices in minor units and
 verified-link boolean, not URLs, raw data or credentials. No public/preview
 activation, bookings, payments, redirects or automatic retries. CI uses mocked
 network only. Retire these paths and remove temporary token after validation.
+
+Stage 4d.1: Hostinger sandbox and production both returned four quotes (EUR
+28, 30, 35, 45) for Antalya Airport -> Rixos Downtown on 2026-12-25,
+14:00 local, two passengers, with a verified referral link in each mode.
+Retire both Transferise probe paths; do not enable public or preview search.
+
+### Stage 4d.2 — controlled Alps Public API verification
+Reuse the existing independent temporary quote-check token and durable global
+budget with the same verified staging proxy guard. Only POST
+/__arf-quote-check/alps-public is active. Fixed Geneva Airport -> Chamonix,
+21 days ahead at 14:00 local, two adults, two suitcases, no skis, EUR.
+Existing public adapter performs seasonal discovery and a validated explicit
+basket quote (maximum two unauthenticated GETs). Report only validated prices,
+baggage mapping, referral counts and discount percentage; no URLs or bookings.
+Server-side verification does not establish browser CORS behavior; verify that
+separately before enabling public search. CI uses mocked responses only.

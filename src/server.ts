@@ -3,7 +3,7 @@ import "./lib/error-capture";
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { isManagedHosting } from "./search/managed-hosting-policy.server";
-import { transferiseQuoteCheck, TRANSFERISE_SANDBOX_CHECK, TRANSFERISE_PRODUCTION_CHECK } from "./search/transferise-quote-check.server";
+import { alpsPublicQuoteCheck, ALPS_PUBLIC_CHECK } from "./search/alps-public-quote-check.server";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -68,13 +68,14 @@ export default {
       // Temporary diagnostics are permanently retired, even with old secrets.
       const pathname = new URL(request.url).pathname;
       if (pathname === "/__arf-ip-diagnostic" || pathname === "/__arf-budget-probe" ||
-          pathname === "/__arf-supplier-readiness") {
+          pathname === "/__arf-supplier-readiness" ||
+          pathname === "/__arf-quote-check/transferise-sandbox" ||
+          pathname === "/__arf-quote-check/transferise-production") {
         return managedResponse(new Response("Not found", {
           status: 404, headers: { "Cache-Control": "no-store, private", "X-Robots-Tag": "noindex, nofollow" },
         }));
       }
-      if (pathname === TRANSFERISE_SANDBOX_CHECK || pathname === TRANSFERISE_PRODUCTION_CHECK)
-        return managedResponse(await transferiseQuoteCheck(request));
+      if (pathname === ALPS_PUBLIC_CHECK) return managedResponse(await alpsPublicQuoteCheck(request));
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
       return managedResponse(await normalizeCatastrophicSsrResponse(response));
