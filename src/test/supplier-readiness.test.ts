@@ -17,6 +17,28 @@ function request(base = host, auth = "Bearer " + token, method = "POST", suffix 
   return new Request(base + SUPPLIER_DIAGNOSTIC_PATH + suffix, { method, headers: { authorization: auth } });
 }
 describe("temporary managed supplier readiness", () => {
+  it("logs only bounded boolean diagnostics while keeping rejection identical", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const network = vi.fn<typeof fetch>(), reserve = vi.fn(() => true);
+      const req = new Request("http://sleek-darkslateblue-narwhal-07.hostingersite.com" + SUPPLIER_DIAGNOSTIC_PATH, {
+        method: "POST", headers: { authorization: "Bearer " + token, "x-forwarded-proto": "https" },
+      });
+      for (let i = 0; i < 2; i++) {
+        const res = await supplierReadiness(req, env, true, network, reserve);
+        expect(res.status).toBe(404);
+        expect(await res.text()).toBe("Not found");
+      }
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0]?.[0]).toBe("ARF supplier readiness rejected");
+      expect(JSON.parse(String(warn.mock.calls[0]?.[1]))).toEqual({
+        hostnameMatches: true, requestHttps: false, forwardedProtoHttps: true,
+        tokenConfigured: true, tokenDistinct: true, authorizationPresent: true, authorizationMatches: true,
+      });
+      expect(JSON.stringify(warn.mock.calls)).not.toContain(token);
+      expect(network).not.toHaveBeenCalled(); expect(reserve).not.toHaveBeenCalled();
+    } finally { warn.mockRestore(); }
+  });
   it("denies off-host, insecure, GET, query, wrong token, and reused token without network or budget", async () => {
     const network = vi.fn<typeof fetch>(), reserve = vi.fn(() => true);
     for (const [req, config, managed] of [

@@ -5,6 +5,7 @@ import { isTransferiseProductionKey } from "@/providers/transferise/production";
 import { isManagedHosting } from "./managed-hosting-policy.server";
 
 export const SUPPLIER_DIAGNOSTIC_PATH = "/__arf-supplier-readiness";
+let lastRejectedLogAt = -Infinity;
 const STAGING_HOST = "sleek-darkslateblue-narwhal-07.hostingersite.com";
 const flags = [
   "PUBLIC_TRANSFER_SEARCH_ENABLED", "TRANSFERISE_PUBLIC_ENABLED", "ALPS2ALPS_PUBLIC_ENABLED",
@@ -94,11 +95,33 @@ export async function supplierReadiness(request: Request, env: Env = process.env
 ): Promise<Response> {
   const url = new URL(request.url);
   const token = env["ARF_SUPPLIER_DIAGNOSTIC_TOKEN"];
+  const authorization = request.headers.get("authorization") ?? "";
+  const configured = tokenFormat(token);
+  const distinct = configured && token !== env["ARF_CLIENT_ID_SECRET"] &&
+    token !== env["INTUI_PREVIEW_ACCESS_PASSWORD"] && token !== env["INTUI_PREVIEW_SESSION_SECRET"];
+  const matched = configured && equalToken(authorization, "Bearer " + token);
   if (!managed || url.hostname !== STAGING_HOST || url.protocol !== "https:" ||
       url.pathname !== SUPPLIER_DIAGNOSTIC_PATH || url.search || request.method !== "POST" ||
-      !tokenFormat(token) || token === env["ARF_CLIENT_ID_SECRET"] ||
-      token === env["INTUI_PREVIEW_ACCESS_PASSWORD"] || token === env["INTUI_PREVIEW_SESSION_SECRET"] ||
-      !equalToken(request.headers.get("authorization") ?? "", "Bearer " + token)) return response(404);
+      !configured || !distinct || !matched) {
+    // Temporary private server log, never in the response. Bounded to one
+    // entry per minute per process; no raw headers, URLs, IPs or secrets.
+    if (managed && url.pathname === SUPPLIER_DIAGNOSTIC_PATH && !url.search && request.method === "POST") {
+      const now = Date.now();
+      if (now - lastRejectedLogAt >= 60_000) {
+        lastRejectedLogAt = now;
+        console.warn("ARF supplier readiness rejected", JSON.stringify({
+          hostnameMatches: url.hostname === STAGING_HOST,
+          requestHttps: url.protocol === "https:",
+          forwardedProtoHttps: request.headers.get("x-forwarded-proto") === "https",
+          tokenConfigured: configured,
+          tokenDistinct: distinct,
+          authorizationPresent: authorization.length > 0,
+          authorizationMatches: matched,
+        }));
+      }
+    }
+    return response(404);
+  }
   const configuration = supplierConfiguration(env);
   if (!configuration.allFlagsOff) return response(409, { configuration, status: "activation_flags_not_off" });
   // Authorized requests only; reuse the existing durable 5-per-5-minute
