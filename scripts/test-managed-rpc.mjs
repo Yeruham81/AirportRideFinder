@@ -127,7 +127,7 @@ try{
     assert.equal(res.status,200,name+" actual RPC HTTP status");
     privacy(res,name);
     assert.match(res.headers.get("content-type")??"",/application\/json/i,name);
-    const decoded=fromCrossJSON(JSON.parse(body));
+    const decoded=fromCrossJSON(JSON.parse(body), {});
     assert.deepEqual(decoded.result,expected,name+" actual RPC result");
     assert.equal(decoded.error,undefined,name+" unexpected RPC error");
     if(!logoutNames.includes(name))assert.equal(res.headers.get("set-cookie"),null,name+" must not establish session");
