@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:net";
+import { request as httpRequest } from "node:http";
 import { access } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -129,15 +130,31 @@ await withServer({}, async () => {
     assert.equal(denied.status,404);
     assert.equal(await denied.text(),"Not found");
   }
-  // Actual built-server navigation with the apex Host; no external traffic.
-  for (const method of ["GET", "HEAD"]) {
-    const redirect = await fetch(base + "/search?test=1", {method,headers:{host:"airportridefinder.com"},redirect:"manual"});
-    assert.equal(redirect.status,308,"managed apex canonical redirect");
-    assert.equal(redirect.headers.get("location"),"https://www.airportridefinder.com/search?test=1");
-    assert.match(redirect.headers.get("cache-control")??"",/no-store/);
-    assert.match(redirect.headers.get("x-robots-tag")??"",/noindex/);
-    await redirect.text();
+  // Use native HTTP for the explicit Host header; Fetch may normalize it
+  // back to the loopback URL's authority. Never follow the external redirect.
+  function requestWithHost(host, method, path) {
+    return new Promise((resolve, reject) => {
+      const req=httpRequest({hostname:"127.0.0.1",port,method,path,headers:{Host:host}}, res=>{
+        res.on("error",reject);
+        res.on("end",()=>resolve({status:res.statusCode,headers:res.headers}));
+        res.resume();
+      });
+      req.setTimeout(5000,()=>req.destroy(new Error("local Host probe timeout")));
+      req.on("error",reject);req.end();
+    });
   }
+  for (const method of ["GET", "HEAD"]) {
+    const redirect = await requestWithHost("airportridefinder.com",method,"/search?test=1");
+    console.log("CANONICAL PROBE",method,redirect.status,redirect.headers.location??null);
+    assert.equal(redirect.status,308,"managed apex canonical redirect");
+    assert.equal(redirect.headers.location,"https://www.airportridefinder.com/search?test=1");
+    assert.match(redirect.headers["cache-control"]??"",/no-store/);
+    assert.match(redirect.headers["x-robots-tag"]??"",/noindex/);
+  }
+  const canonical = await requestWithHost("www.airportridefinder.com","GET","/search");
+  assert.equal(canonical.status,200,"canonical host must not redirect");
+  const retiredApex = await requestWithHost("airportridefinder.com","GET","/__arf-ip-diagnostic");
+  assert.equal(retiredApex.status,404,"retired diagnostic takes precedence");
   const home = await check("/");
   assert.match(home, /Compare Airport Transfer Prices Worldwide/);
   assert.match(home, /content="noindex, nofollow"/i);
