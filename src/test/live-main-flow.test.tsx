@@ -33,6 +33,7 @@ vi.mock("@/providers/alps2alps/public-quote", async (importOriginal) => ({
 import { buildAlpsPublicQuoteUrl } from "@/providers/alps2alps/public-quote";
 import { routeTree } from "@/routeTree.gen";
 import { LIVE_FROM, LIVE_TO } from "./live-fixtures";
+import { defaultPickupDate } from "@/domain/time";
 
 beforeEach(() => {
   vi.stubGlobal("crypto", webcrypto);
@@ -170,7 +171,7 @@ describe("Public homepage to real-data comparison", () => {
       to: to.id,
       fromq: "Geneva",
       toq: "Chamonix",
-      date: "2026-12-13",
+      date: defaultPickupDate("Europe/Zurich"),
       time: "14:00",
       tz: "Europe/Zurich",
       pax: "2",
@@ -196,5 +197,102 @@ describe("Public homepage to real-data comparison", () => {
     await waitFor(() => expect(screen.getAllByTestId("live-offer")).toHaveLength(1));
     expect(mocks.alps).toHaveBeenCalledOnce();
     expect(mocks.quote).toHaveBeenCalledOnce();
+  });
+
+  it("expands categories, sorts and applies price and capacity filters without repeating the quote", async () => {
+    const offers = [
+      ...[5000, 3000, 4000, 3500, 4500].map((minor, i) => ({
+        id: String(100 + i), name: "Economy Standard Sedan",
+        price: { currency: "EUR", minor }, maxPassengers: 3, maxLuggage: 2,
+      })),
+      { id: "200", name: "Private minivan", price: { currency: "EUR", minor: 6500 }, maxPassengers: 6, maxLuggage: 5 },
+      { id: "201", name: "Mercedes Sprinter", price: { currency: "EUR", minor: 8000 }, maxPassengers: 10, maxLuggage: 8 },
+      { id: "202", name: "Standard sedan", price: { currency: "EUR", minor: 2000 }, maxPassengers: 3, maxLuggage: 1 },
+    ];
+    mocks.quote.mockImplementation(async () => ({
+      kind: "ok", retrievedAt: new Date().toISOString(),
+      bookingUrl: "https://transferise.com/search?ref=p4", offers,
+    }));
+    const router = createRouter({
+      routeTree, history: createMemoryHistory({ initialEntries: ["/search?" + new URLSearchParams({
+        from: LIVE_FROM.id, to: LIVE_TO.id, fromq: LIVE_FROM.searchQuery, toq: LIVE_TO.searchQuery,
+        date: defaultPickupDate("Europe/Istanbul"), time: "14:00", tz: "Europe/Istanbul",
+        pax: "2", bags: "2", currency: "EUR",
+      })] }),
+      context: { queryClient: new QueryClient() },
+    });
+    await router.load();
+    render(<RouterProvider router={router} />);
+    await screen.findByRole("heading", { name: "7 offers" });
+    expect(screen.getAllByTestId("live-offer")).toHaveLength(5);
+    const economy = () => Array.from(document.querySelectorAll("#live-economy_sedan [data-testid=live-offer]"));
+    expect(economy()).toHaveLength(3);
+    expect(economy()[0]).toHaveTextContent("€30");
+    fireEvent.click(screen.getByRole("button", { name: /Show 2 more economy car offers/i }));
+    expect(economy()).toHaveLength(5);
+    fireEvent.click(screen.getByRole("button", { name: "Show fewer" }));
+    expect(economy()).toHaveLength(3);
+    fireEvent.change(screen.getByLabelText("Sort offers"), { target: { value: "price_desc" } });
+    await waitFor(() => expect(economy()[0]).toHaveTextContent("€50"));
+    expect(economy()).toHaveLength(3);
+    fireEvent.change(screen.getByLabelText("Vehicle category"), { target: { value: "minivan" } });
+    await screen.findByRole("heading", { name: "1 offer" });
+    expect(screen.getAllByTestId("live-offer")[0]).toHaveTextContent("Private minivan");
+    fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
+    await screen.findByRole("heading", { name: "7 offers" });
+    fireEvent.change(screen.getByLabelText("Minimum seats"), { target: { value: "6" } });
+    await screen.findByRole("heading", { name: "2 offers" });
+    fireEvent.change(screen.getByLabelText("Minimum bags"), { target: { value: "6" } });
+    await screen.findByRole("heading", { name: "1 offer" });
+    expect(screen.getAllByTestId("live-offer")[0]).toHaveTextContent("Mercedes Sprinter");
+    fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
+    await screen.findByRole("heading", { name: "7 offers" });
+    fireEvent.change(screen.getByLabelText("Maximum price"), { target: { value: "35.00" } });
+    await screen.findByRole("heading", { name: "2 offers" });
+    fireEvent.change(screen.getByLabelText("Minimum price"), { target: { value: "40" } });
+    await screen.findByText("Enter a valid price range with up to two decimal places.");
+    expect(screen.queryByRole("link", { name: "Continue to Transferise" })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "No offers match your filters" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
+    await screen.findByRole("heading", { name: "7 offers" });
+    await waitFor(() => expect(screen.getAllByRole("link", { name: "Continue to Transferise" })).toHaveLength(5));
+    for (const link of screen.getAllByRole("link", { name: "Continue to Transferise" })) {
+      expect(link).toHaveAttribute("href", "https://transferise.com/search?ref=p4");
+      expect(link).toHaveAttribute("rel", "sponsored noopener noreferrer");
+    }
+    expect(mocks.quote).toHaveBeenCalledTimes(1);
+    expect(mocks.alps).not.toHaveBeenCalled();
+  });
+
+  it("preserves one provider's results on partial failure and retries a failed search only on request", async () => {
+    const from = { ...LIVE_FROM, id: "transferise|airport:2", name: "Geneva Airport",
+      label: "Geneva Airport, Switzerland", timeZone: "Europe/Zurich", searchQuery: "Geneva",
+      refs: { transferise: { id: "airport:2", query: "Geneva" }, alps2alps: { id: "airport-1", query: "Geneva" } } };
+    const to = { ...LIVE_TO, id: "transferise|city:10", name: "Chamonix",
+      label: "Chamonix, France", kind: "city", searchQuery: "Chamonix",
+      refs: { transferise: { id: "city:10", query: "Chamonix" }, alps2alps: { id: "resort-11", query: "Chamonix" } } };
+    mocks.resolve.mockImplementation(async (id: string) => id === from.id ? from : id === to.id ? to : null);
+    mocks.alps.mockResolvedValue({ status: "timeout" });
+    mocks.quote.mockResolvedValueOnce({ kind: "error", code: "unavailable" });
+    const router = createRouter({
+      routeTree, history: createMemoryHistory({ initialEntries: ["/search?" + new URLSearchParams({
+        from: from.id, to: to.id, fromq: "Geneva", toq: "Chamonix",
+        date: defaultPickupDate("Europe/Zurich"), time: "14:00", tz: "Europe/Zurich",
+        pax: "2", bags: "2", currency: "EUR",
+      })] }),
+      context: { queryClient: new QueryClient() },
+    });
+    await router.load();
+    render(<RouterProvider router={router} />);
+    await screen.findByRole("heading", { name: "Providers are temporarily unavailable" });
+    expect(mocks.quote).toHaveBeenCalledTimes(1);
+    expect(mocks.alps).toHaveBeenCalledTimes(1);
+    expect(screen.queryAllByTestId("live-offer")).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByRole("heading", { name: "1 offer" });
+    expect(screen.getByText("Some providers could not respond. Available offers are shown below.")).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Continue to Transferise" })).toHaveAttribute("href", "https://transferise.com/search?ref=p4");
+    expect(mocks.quote).toHaveBeenCalledTimes(2);
+    expect(mocks.alps).toHaveBeenCalledTimes(2);
   });
 });

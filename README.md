@@ -550,3 +550,15 @@ disabled previews, 404, uncaught JS errors and failed local resources.
 This is a Chromium baseline, not cross-browser or real supplier browser
 verification. Later stages cover enabled mocked searches, performance,
 Alps CORS and production/edge safeguards. No deployment or activation.
+
+### Stage 5b — enabled search integration regression (mocked)
+Stage 5a Chromium CI passed all four viewport widths, hydrated navigation,
+six disabled previews and 404, with no uncaught JS or external requests.
+Extend the existing real route-tree/JSDOM tests with multiple quote rows,
+three-row category expansion, actual price sorting, category and capacity
+filters, invalid price ranges, reset, referral URL preservation, partial
+supplier failure and explicit retry. Verify filters never re-request quotes.
+Use a relative future pickup for the existing combined-provider test to
+avoid calendar-dependent failures. All suppliers mocked, no production
+source, dependencies, flags or deployment changed. Enabled results layout
+in a real browser remains outside this JSDOM regression.
