@@ -141,10 +141,20 @@ try {
     return await evaluate("location.pathname === '/' && window.__arfBrowserSentinel===123");
   },"hydrated client navigation",5000);
   console.log("PASS client-side navigation without full page reload");
-  for(const path of ["/alps-preview","/gettransfer-preview","/gettransfer-production-preview","/intui-preview","/transferise-preview","/transferise-production-preview"]){
+  // Each route has its own explicit disabled-state copy. Do not accept a
+  // generic "disabled" elsewhere in the page as evidence of provider isolation.
+  for(const [path,disabledMessage] of [
+    ["/alps-preview",/Sandbox preview is disabled until ALPS2ALPS_SANDBOX_PREVIEW_ENABLED=true/],
+    ["/gettransfer-preview",/GetTransfer private preview is disabled until GETTRANSFER_SANDBOX_PREVIEW_ENABLED=true/],
+    ["/gettransfer-production-preview",/Production preview is off\. GETTRANSFER_PRODUCTION_PREVIEW_ENABLED=true/],
+    ["/intui-preview",/This preview is disabled\./],
+    ["/transferise-preview",/Transferise preview is disabled\. Set TRANSFERISE_SANDBOX_PREVIEW_ENABLED=true/],
+    ["/transferise-production-preview",/Transferise preview is disabled\. Set TRANSFERISE_PRODUCTION_PREVIEW_ENABLED=true/],
+  ]){
     await navigate(path);
-    const result=await evaluate("({text:document.body.innerText,robots:document.querySelector('meta[name=robots]')?.content})");
-    assert.match(result.text,/disabled/i,path);
+    const result=await evaluate("({text:document.body.innerText,robots:document.querySelector('meta[name=robots]')?.content,forms:document.querySelectorAll('main form').length})");
+    assert.match(result.text,disabledMessage,path);
+    assert.equal(result.forms,0,path+" must not expose authentication or quote forms");
     assert.match(result.robots,/noindex/i,path);
     console.log("PASS disabled preview",path);
   }
