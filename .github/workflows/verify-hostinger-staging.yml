@@ -22,29 +22,76 @@ jobs:
           node --input-type=module <<'NODE'
           import assert from "node:assert/strict";
           import { lookup } from "node:dns/promises";
-          import { setTimeout as sleep } from "node:timers/promises";
+          import { setDefaultResultOrder } from "node:dns";
+          import { setDefaultAutoSelectFamily } from "node:net";
+          import { spawnSync } from "node:child_process";
           const base = "https://sleek-darkslateblue-narwhal-07.hostingersite.com";
           const problems = [];
+          // Test only the public CDN hostname, with ordinary certificate
+          // validation and no redirects. No origin-IP discovery or bypass.
+          const hostname=new URL(base).hostname;
+          const resolved=await lookup(hostname,{all:true});
+          const families=[...new Set(resolved.map(x=>x.family))].sort();
+          console.log("DNS address families observed",JSON.stringify(families));
+          const healthy=[];
+          for(const family of [4,6]){
+            if(!families.includes(family)){
+              console.log("PREFLIGHT",JSON.stringify({family,phase:"DNS",result:"no address"}));
+              continue;
+            }
+            const result=spawnSync("curl",[
+              "--ipv"+family,"--noproxy","*","--silent","--show-error",
+              "--connect-timeout","5","--max-time","10","--output","/dev/null",
+              "--write-out","%{json}",base+"/"
+            ],{encoding:"utf8",timeout:12000});
+            let m={};
+            try{m=JSON.parse(result.stdout||"{}");}catch{}
+            const status=Number(m.response_code||0);
+            const phase=status?"HTTP":m.time_appconnect>0?"HTTP response":
+              m.time_connect>0?"TLS":m.time_namelookup>0?"TCP":
+              result.status===6?"DNS":"TCP/DNS";
+            console.log("PREFLIGHT",JSON.stringify({family,phase,exit:result.status,
+              status,dnsMs:Math.round((m.time_namelookup||0)*1000),
+              tcpMs:Math.round((m.time_connect||0)*1000),
+              tlsMs:Math.round((m.time_appconnect||0)*1000),
+              totalMs:Math.round((m.time_total||0)*1000),
+              error:result.error?.code||result.stderr?.trim().slice(0,300)||null}));
+            if(result.status===0&&status===200)healthy.push(family);
+          }
+          assert.ok(healthy.length,"CONNECTIVITY BLOCKER: no address family returned HTTPS 200; security checks not executed");
+          // Prefer IPv4 when both work. Keep Node on the successful family
+          // rather than relying on its default dual-stack racing behavior.
+          const selected=healthy.includes(4)?4:6;
+          setDefaultResultOrder(selected===4?"ipv4first":"ipv6first");
+          setDefaultAutoSelectFamily(false);
+          console.log("SELECTED network family",selected);
+          class ConnectivityError extends Error {}
+          function errorCodes(e){
+            return [e?.code,e?.cause?.code,...(e?.errors??[]).flatMap(errorCodes),
+              ...(e?.cause?.errors??[]).flatMap(errorCodes)].filter(Boolean);
+          }
+          async function request(url,options){
+            try{return await fetch(url,options);}
+            catch(e){throw new ConnectivityError("NETWORK FAILURE: "+new URL(url).pathname+
+              " "+(errorCodes(e).join(", ")||e.name||e.message));}
+          }
           async function verify(label, test) {
             try { await test(); console.log("PASS", label); }
-            catch (e) { problems.push(label); console.log("FAIL", label, e.message); }
+            catch (e) {
+              if(e instanceof ConnectivityError)throw e;
+              problems.push(label); console.log("FAIL", label, e.message);
+            }
           }
           async function get(path, status=200) {
-            let res;
-            for (let i=0; i<3; i++) {
-              try {
-                res = await fetch(base + path, {redirect:"manual", signal:AbortSignal.timeout(10000)});
-                break;
-              } catch(e) {
-                if(i===2) throw new Error(e.cause?.code ?? e.message);
-                await sleep(2000);
-              }
-            }
+            const res=await request(base + path,{redirect:"manual",signal:AbortSignal.timeout(10000)});
             console.log(path, "HTTP", res.status, "type", res.headers.get("content-type"), "cache", res.headers.get("cache-control"), "robots", res.headers.get("x-robots-tag"));
             assert.equal(res.status,status,path);
             return {res,html:await res.text()};
           }
-          await verify("DNS resolution", async()=>{ await lookup(new URL(base).hostname); });
+          // Confirm the actual Node transport too, before proceeding.
+          const ready=await get("/");
+          assert.match(ready.html,/Compare Airport Transfer Prices Worldwide/,"unexpected preflight homepage");
+          console.log("PASS Node HTTPS preflight");
           let home;
           await verify("HTTPS homepage, disabled search, canonical, noindex", async()=>{
             ({html:home}=await get("/"));
@@ -81,14 +128,14 @@ jobs:
           for (const path of ["/__arf-ip-diagnostic", "/__arf-budget-probe", "/__arf-supplier-readiness", "/__arf-quote-check/transferise-sandbox", "/__arf-quote-check/transferise-production", "/__arf-quote-check/alps-public", "/__arf-quote-check/alps-sandbox", "/__arf-quote-check/gettransfer-sandbox", "/__arf-quote-check/gettransfer-production", "/__arf-quote-check/intui"]) {
             await verify(path+" retired GET", async()=>{const {res,html}=await get(path,404); assert.equal(html,"Not found"); assert.match(res.headers.get("cache-control")??"",/no-store/i); assert.match(res.headers.get("x-robots-tag")??"",/noindex/i);});
             await verify(path+" retired POST", async()=>{
-              const res=await fetch(base+path,{method:"POST",redirect:"manual",signal:AbortSignal.timeout(10000)});
+              const res=await request(base+path,{method:"POST",redirect:"manual",signal:AbortSignal.timeout(10000)});
               assert.equal(res.status,404);assert.equal(await res.text(),"Not found");
               assert.match(res.headers.get("cache-control")??"",/no-store/i);
               assert.match(res.headers.get("x-robots-tag")??"",/noindex/i);
             });
           }
           await verify("supplier readiness POST retired", async()=>{
-            const res=await fetch(base+"/__arf-supplier-readiness", {method:"POST",redirect:"manual",signal:AbortSignal.timeout(10000)});
+            const res=await request(base+"/__arf-supplier-readiness", {method:"POST",redirect:"manual",signal:AbortSignal.timeout(10000)});
             assert.equal(res.status,404);
             assert.equal(await res.text(),"Not found");
             assert.match(res.headers.get("cache-control")??"",/no-store/i);
@@ -115,7 +162,7 @@ jobs:
             console.log("CACHE OBSERVATION",label,JSON.stringify(Object.fromEntries(["age","x-cache","x-hcdn-cache-status","cf-cache-status","strict-transport-security"].map(h=>[h,res.headers.get(h)]))));
           }
           await verify("HTTP redirect to same HTTPS hostname",async()=>{
-            const res=await fetch(base.replace("https:","http:")+"/",{redirect:"manual",signal:AbortSignal.timeout(10000)});
+            const res=await request(base.replace("https:","http:")+"/",{redirect:"manual",signal:AbortSignal.timeout(10000)});
             assert.ok([301,302,307,308].includes(res.status));
             const target=new URL(res.headers.get("location"),base.replace("https:","http:"));
             assert.equal(target.origin,base);await res.text();
@@ -134,7 +181,7 @@ jobs:
             await verify("RPC size ceiling "+(chunked?"streamed":"declared"),async()=>{
               const payload=new Uint8Array(65537).fill(32);
               const body=chunked?new ReadableStream({start(c){c.enqueue(payload.subarray(0,32768));c.enqueue(payload.subarray(32768));c.close();}}):payload;
-              const res=await fetch(rpc,{method:"POST",redirect:"manual",headers:{"content-type":"application/json","origin":base,"sec-fetch-site":"same-origin","x-tsr-serverfn":"true"},body,...(chunked?{duplex:"half"}:{}),signal:AbortSignal.timeout(15000)});
+              const res=await request(rpc,{method:"POST",redirect:"manual",headers:{"content-type":"application/json","origin":base,"sec-fetch-site":"same-origin","x-tsr-serverfn":"true"},body,...(chunked?{duplex:"half"}:{}),signal:AbortSignal.timeout(15000)});
               assert.equal(res.status,413);
               assert.equal(await res.text(),"Request body too large");
               security(res,"oversized RPC");
@@ -143,14 +190,12 @@ jobs:
           }
           for(const path of ["/.env","/.env.example","/.git/config","/hostinger-runtime.js","/hostinger-dist/server/index.mjs","/scripts/managed-budget-store.mjs","/private-arf/rate-limits.sqlite"]){
             await verify(path+" externally inaccessible",async()=>{
-              const res=await fetch(base+path,{redirect:"manual",signal:AbortSignal.timeout(10000)});
+              const res=await request(base+path,{redirect:"manual",signal:AbortSignal.timeout(10000)});
               // Never read or print potentially sensitive response bodies.
               await res.body?.cancel();
               assert.ok([403,404].includes(res.status),path+" HTTP "+res.status);
             });
           }
-          const dns=await lookup(new URL(base).hostname,{all:true});
-          console.log("DNS address families observed",JSON.stringify([...new Set(dns.map(x=>x.family))]));
           console.log("LIMITATION: cache headers are observations, not proof of no cache; IPv6 header overwrite, direct-origin isolation and WAF remain unverified.");
           assert.equal(problems.length,0,problems.join(", "));
           NODE

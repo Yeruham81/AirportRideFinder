@@ -694,3 +694,15 @@ invoked, no credentials or load tests. DNS family visibility is informational,
 not verification of native IPv6 or IP-header overwrite. No direct-origin
 probing or claims of WAF coverage; cache observations are not exhaustive.
 Run only after the current branch deployment is confirmed. No app changes.
+
+Stage 5e.3c run 47444725332 resolved both address families but every HTTP
+request failed with transport timeouts; 48 downstream assertions did not
+observe any HTTP response. Hostinger confirmed deployment completed and the
+Node process listening, with no recorded app errors. Add bounded curl IPv4
+and IPv6 HTTPS preflights against the public hostname, preserving TLS checks.
+Log DNS, TCP, TLS and HTTP timing/status and select a healthy address family
+(IPv4 preferred if both work). Confirm Node HTTPS separately, stop on
+transport failure rather than multiply downstream failures. Keep all security
+assertions; no WAF, DNS, runtime, supplier or application changes. A failed
+IPv6 preflight does not prove a server-side IPv6 failure; the runner may lack
+IPv6 connectivity. No public origin bypass or load probing.
