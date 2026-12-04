@@ -1,0 +1,67 @@
+name: Verify isolated cross-spawn patch candidate
+on:
+  pull_request:
+    branches: [main]
+jobs:
+  candidate:
+    if: github.head_ref == 'migration/hostinger-stage-1'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        installer: [npm, bun]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Resolve patch in ephemeral runner only
+        shell: bash
+        run: |
+          npm view cross-spawn@7.1.2 --json > /tmp/cross-spawn-meta.json
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const m=JSON.parse(fs.readFileSync("/tmp/cross-spawn-meta.json","utf8"));
+          console.log("REGISTRY",JSON.stringify({version:m.version,dependencies:m.dependencies,engines:m.engines,dist:m.dist}));
+          for(const file of ["package.json","scripts/verify-security-dependencies.mjs"]){
+            const s=fs.readFileSync(file,"utf8");
+            if(!s.includes('"cross-spawn":"7.1.0"')&&!s.includes('"cross-spawn": "7.1.0"'))throw Error("unexpected baseline");
+            fs.writeFileSync(file,s.replace(/("cross-spawn":\s*)"7\.1\.0"/g,'$1"7.1.2"'));
+          }
+          NODE
+          if [ "${{ matrix.installer }}" = npm ]; then
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+            npm ci --include=dev --no-audit --no-fund
+          else
+            bun install --ignore-scripts
+          fi
+          node scripts/verify-security-dependencies.mjs
+          git diff --stat
+          git diff -- package.json package-lock.json bun.lock
+      - name: Unit tests and managed runtime
+        run: |
+          npm test
+          NITRO_PRESET=node-server npm run build
+          npm exec -- tsc --noEmit --project tsconfig.json
+          npm run test:hostinger
+      - name: Audit resolved candidate
+        run: |
+          if [ "${{ matrix.installer }}" = bun ]; then
+            bun install --frozen-lockfile --ignore-scripts
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          fi
+          npm audit --json > /tmp/all.json || true
+          npm audit --omit=dev --json > /tmp/prod.json || true
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          for (const p of ["all","prod"]) {
+            const a=JSON.parse(fs.readFileSync("/tmp/"+p+".json","utf8"));
+            console.log(p,JSON.stringify(a.metadata?.vulnerabilities),JSON.stringify(a.vulnerabilities));
+            if(a.error||a.metadata?.vulnerabilities?.total!==0)process.exitCode=1;
+          }
+          NODE
