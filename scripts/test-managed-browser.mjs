@@ -57,15 +57,26 @@ try {
     "--disable-background-networking","--no-first-run","--no-default-browser-check",
     "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1","--no-proxy-server",
     "--remote-debugging-address=127.0.0.1","--remote-debugging-port=0","--user-data-dir="+profile,"about:blank"],process.env);
-  const debugPort=await until(async()=>Number((await readFile(join(profile,"DevToolsActivePort"),"utf8")).split("\n")[0]),"Chromium debugging port");
-  const pages=await (await fetch("http://127.0.0.1:"+debugPort+"/json/list")).json();
-  const page=pages.find(x=>x.type==="page");
-  assert.ok(page?.webSocketDebuggerUrl);
+  const debugPort=await until(async()=>{
+    const value=Number((await readFile(join(profile,"DevToolsActivePort"),"utf8")).split("\n")[0]);
+    return Number.isInteger(value)&&value>0?value:null;
+  },"Chromium debugging port",60000);
+  const page=await until(async()=>{
+    const pages=await (await fetch("http://127.0.0.1:"+debugPort+"/json/list",{signal:AbortSignal.timeout(2000)})).json();
+    return pages.find(x=>x.type==="page"&&x.webSocketDebuggerUrl);
+  },"Chromium page target",15000);
   ws=new WebSocket(page.webSocketDebuggerUrl);
   await once(ws,"open");
   let next=0;
   const pending=new Map(),exceptions=[],external=[],badResponses=[],interceptErrors=[];
-  let documentStatus=null;
+  const interceptPending=new Set(), cancelledNetworkRequests=new Set(), networkInFlight=new Set();
+  const documentResponses=new Map();
+  let lastNetworkActivity=Date.now();
+  function networkActivity(){lastNetworkActivity=Date.now();}
+  async function drainNetwork(){
+    await until(()=>interceptPending.size===0&&networkInFlight.size===0&&Date.now()-lastNetworkActivity>=300,
+      "network and interception quiet window",15000);
+  }
   function cdp(method,params={}) {
     return new Promise((resolve,reject)=>{
       const id=++next;
@@ -84,22 +95,40 @@ try {
       return;
     }
     if(m.method==="Runtime.exceptionThrown")exceptions.push(m.params.exceptionDetails?.exception?.description??m.params.exceptionDetails?.text??"exception");
+    if(m.method==="Network.requestWillBeSent"){
+      networkInFlight.add(m.params.requestId);networkActivity();
+    }
+    if(m.method==="Network.loadingFinished"||m.method==="Network.loadingFailed"){
+      networkInFlight.delete(m.params.requestId);networkActivity();
+      if(m.method==="Network.loadingFailed"&&m.params.canceled===true)
+        cancelledNetworkRequests.add(m.params.requestId);
+    }
     if(m.method==="Network.responseReceived"){
       const r=m.params.response;
-      if(m.params.type==="Document")documentStatus=r.status;
+      if(m.params.type==="Document")documentResponses.set(m.params.loaderId,{status:r.status,url:r.url});
       if(r.url.startsWith(base+"/")&&r.status>=400&&m.params.type!=="Document")badResponses.push([new URL(r.url).pathname,r.status]);
     }
     if(m.method==="Fetch.requestPaused"){
-      const {requestId,request}=m.params;
+      const {requestId,request,networkId}=m.params;
+      const origin=new URL(request.url).origin;
+      const allowedLocal=origin===base, stubFont=origin==="https://fonts.googleapis.com";
+      networkActivity();
       let action;
-      if(new URL(request.url).origin===base)action=cdp("Fetch.continueRequest",{requestId});
-      else if(new URL(request.url).origin==="https://fonts.googleapis.com"){
+      if(allowedLocal)action=cdp("Fetch.continueRequest",{requestId});
+      else if(stubFont){
         action=cdp("Fetch.fulfillRequest",{requestId,responseCode:200,responseHeaders:[{name:"Content-Type",value:"text/css"}],body:""});
       }else{
         external.push(new URL(request.url).origin);
         action=cdp("Fetch.failRequest",{requestId,errorReason:"BlockedByClient"});
       }
-      action.catch(e=>interceptErrors.push(e.message));
+      // Retain every failure with its request identity. Classify a stale ID
+      // only after Network.loadingFailed independently confirms cancellation.
+      // Never excuse an error on an unexpected external request.
+      interceptPending.add(action);
+      action.catch(e=>interceptErrors.push({
+        message:e.message,networkId:networkId??null,origin,
+        path:new URL(request.url).pathname,allowedLocal,stubFont,
+      })).finally(()=>{interceptPending.delete(action);networkActivity();});
     }
   });
   await cdp("Page.enable");await cdp("Runtime.enable");await cdp("Network.enable");
@@ -111,11 +140,15 @@ try {
     return r.result.value;
   }
   async function navigate(path,status=200,timeoutMs=15000) {
-    documentStatus=null;
-    const r=await cdp("Page.navigate",{url:base+path});
+    await drainNetwork();
+    const target=base+path;
+    const r=await cdp("Page.navigate",{url:target});
     assert.equal(r.errorText,undefined);
-    await until(async()=>documentStatus!==null&&await evaluate("document.readyState === 'complete' && location.pathname === "+JSON.stringify(path.split("?")[0])),"load "+path,timeoutMs);
-    assert.equal(documentStatus,status,path+" HTTP status");
+    assert.ok(r.loaderId,"expected full document navigation");
+    await until(async()=>documentResponses.has(r.loaderId)&&await evaluate("document.readyState === 'complete' && location.href === "+JSON.stringify(target)),"load "+path,timeoutMs);
+    const response=documentResponses.get(r.loaderId);
+    assert.equal(response.url,target,path+" document URL");
+    assert.equal(response.status,status,path+" HTTP status");
   }
   async function checkDisabled(width,path) {
     await navigate(path);
@@ -247,10 +280,15 @@ try {
   await cdp("Emulation.setCPUThrottlingRate",{rate:1});
   await cdp("Network.emulateNetworkConditions",{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
   console.log("PASS controlled performance baseline (informational timings; no artificial timing thresholds)");
-  await sleep(250);
+  await drainNetwork();
   assert.deepEqual(exceptions,[],"uncaught browser exceptions");
   assert.deepEqual(badResponses,[],"failed same-origin subresources");
-  assert.deepEqual(interceptErrors,[],"network interception errors");
+  const confirmedCancelled=interceptErrors.filter(e=>
+    e.message==="Invalid InterceptionId."&&(e.allowedLocal||e.stubFont)&&
+    e.networkId!==null&&cancelledNetworkRequests.has(e.networkId));
+  const unresolved=interceptErrors.filter(e=>!confirmedCancelled.includes(e));
+  console.log("INTERCEPTION_SUMMARY "+JSON.stringify({confirmedCancelled,unresolved}));
+  assert.deepEqual(unresolved,[],"unexplained network interception errors");
   assert.deepEqual(external,[],"unexpected external page requests (blocked before network)");
   console.log("PASS 404, no uncaught exceptions, no failed local resources, no external supplier traffic");
 } finally {

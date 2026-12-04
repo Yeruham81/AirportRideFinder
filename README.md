@@ -598,3 +598,17 @@ network/CORS categories; never supplier URLs or raw responses. The runner
 IP is a single browser access observation, not visitor-wide reliability,
 supplier usage-policy verification or actual affiliate conversion. The final
 production origin must be checked separately. No change to deployed source.
+
+Stage 5d browser run 47438367750 succeeded: all four GETs returned HTTP 200,
+4316 active routes, three Geneva matches including the airport, three
+validated winter prices EUR 247/251.75/294.50 and 5% reported discount.
+No CORS or unexpected requests. Production origin and actual affiliate
+credit still unverified. Regular CI run 47438356357 first failed Chrome
+startup timeout, then completed all browser/performance observations but
+failed with one stale interception ID. Increase startup allowance to 60s,
+wait for a quiet network between navigations, match document responses by
+loader ID and exact URL, and retain request-specific interception errors.
+Only an invalid interception ID on an allowed local/font request with
+independently confirmed Network.loadingFailed cancellation may be classified
+as benign; all unmatched errors and unexpected external requests still fail.
+No application changes and no repeat of live supplier probe.
