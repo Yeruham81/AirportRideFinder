@@ -495,3 +495,18 @@ quote; no booking URL inferred. If HTTP 403, return safe content type category,
 Cloudflare boolean and bounded ray identifier, not upstream body or secrets.
 A successful response verifies the tested production access path, not a
 permanent egress IP guarantee. CI mocked only.
+
+Stage 4e.2 runtime: HTTP 200, provider success, 11 categories, one immediate
+production price USD 114, 11 indicative prices USD 63–375, 10 categories
+without immediate price, zero actionable. Tested production access works;
+no guarantee of permanent IP stability or verified booking links. Retire probe.
+
+### Stage 4e.3 — controlled Intui verification
+Only POST /__arf-quote-check/intui active. Same private token, staging
+loopback/HTTPS guard, ten flags off and durable quota. Fixed Heathrow ->
+Central London, two adults, two bags, 21 days ahead 14:00 local, USD.
+One bounded quote-only GetAvailCar POST, key in server-side body, no redirects
+or bookings. Existing strict normalization unchanged. Return verified numeric
+prices/counts or aggregate rejection diagnostics; no raw data, identifiers,
+provider URLs, tracking claim or secrets. All offers non-actionable. The two
+bags are a normalization capacity filter, not an extra API request parameter.

@@ -1,13 +1,14 @@
-/** Temporary stage 4e.2 private fixed-route GetTransfer production probe. */
+/** Temporary stage 4e.3 private fixed-route Intui quote probe. */
 import { normalizeClientIp } from "./client-identity.server";
 import { isManagedHosting } from "./managed-hosting-policy.server";
 import { consumeManagedPreviewBudget } from "./managed-budget-bridge.server";
-import { productionRouteInfo } from "@/providers/gettransfer/production-client.server";
-import { buildGetTransferPreviewQuery } from "@/providers/gettransfer/preview-query";
-import { parseFormattedAmount } from "@/providers/gettransfer/route-info";
+import { fetchIntuiGetAvailCar } from "@/providers/intui/client.server";
+import { buildIntuiGeoRequest } from "@/providers/intui/request";
+import { getLocation } from "@/data/locations";
+import { buildRequest } from "./validation";
 
 const HOST = "sleek-darkslateblue-narwhal-07.hostingersite.com";
-export const GETTRANSFER_PRODUCTION_CHECK = "/__arf-quote-check/gettransfer-production";
+export const INTUI_CHECK = "/__arf-quote-check/intui";
 const FLAGS = [
   "PUBLIC_TRANSFER_SEARCH_ENABLED", "TRANSFERISE_PUBLIC_ENABLED", "ALPS2ALPS_PUBLIC_ENABLED",
   "INTUI_PREVIEW_ENABLED", "INTUI_LIVE_ENABLED", "GETTRANSFER_SANDBOX_PREVIEW_ENABLED",
@@ -30,7 +31,7 @@ function matchesToken(actual: string, expected: string) {
   for (let i = 0; i < actual.length; i++) diff |= actual.charCodeAt(i) ^ expected.charCodeAt(i);
   return diff === 0;
 }
-export async function getTransferProductionQuoteCheck(
+export async function intuiQuoteCheck(
   request: Request, env: Env = process.env, managed = isManagedHosting(),
   fetcher: typeof fetch = fetch,
   reserve = () => consumeManagedPreviewBudget("login", undefined, Date.now()),
@@ -45,29 +46,26 @@ export async function getTransferProductionQuoteCheck(
   const secure = url.protocol === "https:" ||
     (url.protocol === "http:" && request.headers.get("x-forwarded-proto") === "https");
   const token = env["ARF_QUOTE_CHECK_TOKEN"];
-  if (!managed || url.pathname !== GETTRANSFER_PRODUCTION_CHECK || url.hostname !== HOST || url.port || !localPeer || !secure ||
+  if (!managed || url.pathname !== INTUI_CHECK || url.hostname !== HOST || url.port || !localPeer || !secure ||
       url.search || request.method !== "POST" || !token || !/^[a-f0-9]{64}$/.test(token) ||
       token === env["ARF_CLIENT_ID_SECRET"] || token === env["INTUI_PREVIEW_ACCESS_PASSWORD"] ||
       token === env["INTUI_PREVIEW_SESSION_SECRET"] ||
       !matchesToken(request.headers.get("authorization") ?? "", "Bearer " + token)) return response(404);
   if (!FLAGS.every(flag => env[flag] === "false")) return response(409, { status: "activation_flags_not_off" });
-  const supplierToken = env["GETTRANSFER_PRODUCTION_TOKEN"]?.trim();
-  if (!supplierToken || supplierToken === env["GETTRANSFER_SANDBOX_TOKEN"]?.trim() ||
-      supplierToken === token) return response(409, { status: "invalid_production_token" });
-  const input = {
-    routeId: "london",
-    date: new Date(now.getTime() + 21 * 86_400_000).toISOString().slice(0, 10),
-    time: "14:00", passengers: 2,
-  };
-  const prepared = buildGetTransferPreviewQuery(input, now);
-  if (!prepared) return response(409, { status: "invalid_fixed_route" });
+  const apiKey = env["INTUI_API_KEY"]?.trim();
+  if (!apiKey || apiKey === token) return response(409, { status: "invalid_intui_key" });
+  const date = new Date(now.getTime() + 21 * 86_400_000).toISOString().slice(0,10);
+  const input = { from: "lhr", to: "central-london", date, time: "14:00", pax: 2, bags: 2 };
+  const built = buildRequest(input, now);
+  const pickup = getLocation(input.from), dropoff = getLocation(input.to);
+  if (!built.ok || !pickup || !dropoff) return response(409, { status: "invalid_fixed_route" });
   if (!reserve()) return response(429, { status: "budget_denied_or_unavailable" });
-  const context = { mode: "production", route: "Heathrow Airport to Central London",
-    date: input.date, time: input.time, passengers: input.passengers,
-    dateTo: prepared.dateTo, currency: prepared.query.currency };
+  const context = { mode: "private", route: "Heathrow Airport to Central London",
+    date, time: input.time, passengers: input.pax, luggage: input.bags, currency: "USD" };
   try {
-    // Bound the complete response lifetime, including body consumption.
-    // The existing production client enforces a fixed GET-only origin and no redirects.
+    const query = buildIntuiGeoRequest(built.request, pickup, dropoff);
+    // Intui GetAvailCar is a quote-only POST, not a booking operation.
+    // Keep the per-call enable local and do not change the process flags.
     const deadline = AbortSignal.timeout(12_000);
     const boundedFetch: typeof fetch = async (url, init) => {
       const res = await fetcher(url, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, deadline]) : deadline });
@@ -81,7 +79,7 @@ export async function getTransferProductionQuoteCheck(
           const part = await reader.read();
           if (part.done) break;
           bytes += part.value.byteLength;
-          if (bytes > 512_000) { await reader.cancel(); throw Error("response too large"); }
+          if (bytes > 1_000_000) { await reader.cancel(); throw Error("response too large"); }
           chunks.push(part.value);
         }
       } finally { reader.releaseLock(); }
@@ -90,32 +88,32 @@ export async function getTransferProductionQuoteCheck(
       for (const chunk of chunks) { body.set(chunk, offset); offset += chunk.byteLength; }
       return new Response(body, { status: res.status, headers: res.headers });
     };
-    const result = await productionRouteInfo(prepared.query, { token: supplierToken, fetchImpl: boundedFetch, timeoutMs: 12_000 });
-    if (result.status !== "ok") return response(200, {
-      ...context, status: deadline.aborted ? "timeout" : result.status,
+    const result = await fetchIntuiGetAvailCar(query, {
+      env: { INTUI_API_KEY: apiKey, INTUI_LIVE_ENABLED: "true" },
+      fetchImpl: boundedFetch, timeoutMs: 12_000,
+      normalization: { searchRef: "managed-fixed-intui-check", retrievedAt: now.toISOString(),
+        passengers: input.pax, luggage: input.bags },
+    });
+    if (result.status === "ok") {
+      const pricesMinor = result.offers.filter(o => o.providerId === "intui" && o.source === "live" &&
+        !o.actionable && o.price.quotedPrice.currency === query.currency)
+        .map(o => o.price.quotedPrice.minor).sort((a,b) => a-b);
+      return response(200, { ...context, status: pricesMinor.length ? "ok" : "no_verified_offers",
+        offerCount: pricesMinor.length, pricesMinor, omittedCount: result.omittedCount,
+        actionableOfferCount: 0, trackingVerified: false });
+    }
+    if (result.status === "unverified_price_contract" && result.data.status === "unverified_price_contract") {
+      const records = result.data.diagnostics;
+      return response(200, { ...context, status: "no_verified_offers",
+        candidateCount: result.data.omittedCount, diagnosticCount: records.length,
+        numericPriceCount: records.filter(r => r.requestedCurrencyPriceType === "number").length,
+        capacityMatchCount: records.filter(r => r.maxPassengers >= input.pax && r.maxLuggage >= input.bags).length,
+        privateCapacityPriceCount: records.filter(r => r.vehicleType === "private" &&
+          r.maxPassengers >= input.pax && r.maxLuggage >= input.bags && r.requestedCurrencyPriceType === "number").length,
+        offerCount: 0, actionableOfferCount: 0, trackingVerified: false });
+    }
+    return response(200, { ...context, status: deadline.aborted ? "timeout" : result.status,
       ...("httpStatus" in result ? { httpStatus: result.httpStatus } : {}),
-      ...("retryAfterSeconds" in result ? { retryAfterSeconds: result.retryAfterSeconds } : {}),
-      ...(result.status === "forbidden" ? { diagnostic: { responseKind: result.diagnostic.responseKind,
-        cloudflare: result.diagnostic.cloudflare,
-        cfRay: result.diagnostic.cfRay && !result.diagnostic.cfRay.includes(supplierToken) &&
-          !result.diagnostic.cfRay.includes(token) ? result.diagnostic.cfRay : null } } : {}),
-    });
-    const diagnostics = result.diagnostics;
-    const categories = diagnostics.success === true ? diagnostics.prices : [];
-    const pricesMinor = categories.flatMap(p => p.bookNow?.amount && p.bookNow.amount.minor > 0
-      ? [p.bookNow.amount.minor] : []).sort((a,b) => a-b);
-    const indicativePricesMinor = categories.flatMap(p => {
-      const amount = parseFormattedAmount(p.indicativeMin, prepared.query.currency ?? null)?.amount;
-      return amount && amount.minor > 0 ? [amount.minor] : [];
-    }).sort((a,b) => a-b);
-    return response(200, {
-      ...context, status: diagnostics.success !== true ? "provider_unsuccessful" : pricesMinor.length ? "ok" :
-        indicativePricesMinor.length ? "indicative_only" : "no_offers",
-      httpStatus: result.httpStatus, providerSuccess: diagnostics.success,
-      categoryCount: diagnostics.prices.length, offerCount: pricesMinor.length, pricesMinor,
-      indicativePriceCount: indicativePricesMinor.length, indicativePricesMinor,
-      withoutImmediatePriceCount: diagnostics.prices.filter(p => !(p.bookNow?.amount && p.bookNow.amount.minor > 0)).length,
-      actionableOfferCount: 0,
-    });
+      ...("retryAfterSeconds" in result ? { retryAfterSeconds: result.retryAfterSeconds } : {}) });
   } catch { return response(200, { ...context, status: "unexpected_failure" }); }
 }
