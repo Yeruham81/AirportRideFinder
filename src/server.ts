@@ -3,7 +3,6 @@ import "./lib/error-capture";
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { isManagedHosting } from "./search/managed-hosting-policy.server";
-import { hostingerIpDiagnostic, IP_DIAGNOSTIC_PATH } from "./search/hostinger-ip-diagnostic.server";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -65,12 +64,11 @@ function managedResponse(response: Response): Response {
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
-      if (new URL(request.url).pathname === IP_DIAGNOSTIC_PATH) {
-        const result = hostingerIpDiagnostic(request);
-        // Always avoid caching diagnostic responses, even on the legacy runtime.
-        result.headers.set("Cache-Control", "no-store, private");
-        result.headers.set("X-Robots-Tag", "noindex, nofollow");
-        return managedResponse(result);
+      // The former diagnostic is permanently retired, even with old secrets.
+      if (new URL(request.url).pathname === "/__arf-ip-diagnostic") {
+        return managedResponse(new Response("Not found", {
+          status: 404, headers: { "Cache-Control": "no-store, private", "X-Robots-Tag": "noindex, nofollow" },
+        }));
       }
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);

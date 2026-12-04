@@ -21,6 +21,9 @@ vi.mock("@tanstack/react-start", () => ({
   },
 }));
 vi.mock("@tanstack/react-start/server", () => ({
+  getRequest: () => new Request("https://www.airportridefinder.com/", {
+    headers: mock.ip ? { "cf-connecting-ip": mock.ip } : {},
+  }),
   getRequestHeader: (name: string) =>
     name === "origin" ? mock.origin : name === "cf-connecting-ip" ? mock.ip : undefined,
   setResponseHeader: vi.fn(),
@@ -53,6 +56,8 @@ beforeEach(() => {
   resetPublicSearchBudgetForTests();
   mock.origin = "https://www.airportridefinder.com";
   mock.ip = "192.0.2.1";
+  vi.stubEnv("ARF_CLIENT_ID_SECRET", undefined);
+  vi.stubEnv("ARF_MANAGED_NODE", undefined);
   vi.stubEnv("PUBLIC_TRANSFER_SEARCH_ENABLED", "true");
   vi.stubEnv("TRANSFERISE_PRODUCTION_API_KEY", KEY);
   vi.stubEnv("TRANSFERISE_PUBLIC_ENABLED", undefined);
@@ -114,6 +119,13 @@ describe("Public production gateway", () => {
       code: "invalid",
     });
     expect(mock.quote).not.toHaveBeenCalled();
+    expect(mock.places).not.toHaveBeenCalled();
+  });
+  it("rejects missing or malformed client identity before supplier access", async () => {
+    for (const ip of ["", "1.2.3.4, 5.6.7.8", "999.0.0.1", "127.0.0.1"]) {
+      mock.ip = ip;
+      expect(await getLiveTransferisePlaces({ data: { query: "Antalya" } })).toMatchObject({ kind: "error", code: "forbidden" });
+    }
     expect(mock.places).not.toHaveBeenCalled();
   });
   it("keeps the key server-side, enforces quote budgets and sanitizes upstream failures", async () => {

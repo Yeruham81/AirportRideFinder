@@ -1,7 +1,7 @@
 /** Public read-only quote gateway. Booking and payment remain on the provider website. */
 import { createServerFn } from "@tanstack/react-start";
 import { providerAccessPermitted } from "./managed-hosting-policy.server";
-import { getRequestHeader, setResponseHeader } from "@tanstack/react-start/server";
+import { getRequest, getRequestHeader, setResponseHeader } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { isTransferiseProductionKey } from "@/providers/transferise/production";
 import {
@@ -13,6 +13,7 @@ import {
   searchTransferiseSelectedProduction,
 } from "@/providers/transferise/production-client.server";
 import { allowedPublicOrigin, consumePublicSearchBudget } from "./public-search-security.server";
+import { clientBudgetKey } from "./client-identity.server";
 import type { LiveSearchAvailability, LiveProviderId } from "@/domain/live";
 
 function headers() {
@@ -28,10 +29,8 @@ async function guard(action: "places" | "quote") {
   if (!enabled() || !transferiseReady()) return "unavailable";
   if (!allowedPublicOrigin(getRequestHeader("origin"), process.env["NODE_ENV"] === "development"))
     return "forbidden";
-  const header = getRequestHeader("cf-connecting-ip") ?? "";
-  const ip = header.length <= 64 && /^[0-9a-f.:]+$/i.test(header) ? header : "unknown";
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip));
-  const client = [...new Uint8Array(digest)].map((n) => n.toString(16).padStart(2, "0")).join("");
+  const client = await clientBudgetKey(getRequest());
+  if (!client) return "forbidden";
   return consumePublicSearchBudget(client, action) ? null : "rate_limited";
 }
 
