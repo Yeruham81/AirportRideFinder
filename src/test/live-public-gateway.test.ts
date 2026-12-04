@@ -67,6 +67,14 @@ afterEach(() => {
 });
 
 describe("Public production gateway", () => {
+  it("fails closed on managed hosting even with all provider flags and a key", async () => {
+    vi.stubEnv("ARF_MANAGED_NODE", "true");
+    expect(await getLiveSearchAvailability()).toEqual({ enabled: false, providers: [] });
+    expect(await getLiveTransferisePlaces({ data: { query: "Antalya" } })).toMatchObject({ kind: "error", code: "unavailable" });
+    expect(await searchLiveTransferise({ data: INPUT })).toMatchObject({ kind: "error", code: "unavailable" });
+    expect(mock.places).not.toHaveBeenCalled();
+    expect(mock.quote).not.toHaveBeenCalled();
+  });
   it("defaults off even when live secrets exist and does not expose credential values", async () => {
     vi.stubEnv("PUBLIC_TRANSFER_SEARCH_ENABLED", undefined);
     expect(await getLiveSearchAvailability()).toEqual({ enabled: false, providers: [] });

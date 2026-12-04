@@ -4,6 +4,7 @@
  * Only an explicitly live response with a verified partner URL can enable referral.
  */
 import { createServerFn } from "@tanstack/react-start";
+import { providerAccessPermitted } from "./managed-hosting-policy.server";
 import {
   deleteCookie,
   getCookie,
@@ -41,7 +42,7 @@ function restrictResponse() {
   setResponseHeader("X-Robots-Tag", "noindex, nofollow");
 }
 function enabled() {
-  return process.env["TRANSFERISE_PRODUCTION_PREVIEW_ENABLED"] === "true";
+  return providerAccessPermitted() && process.env["TRANSFERISE_PRODUCTION_PREVIEW_ENABLED"] === "true";
 }
 function secrets() {
   return {

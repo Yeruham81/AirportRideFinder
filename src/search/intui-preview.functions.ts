@@ -7,6 +7,7 @@
  * shared distributed limiter on any public-facing deployment.
  */
 import { createServerFn } from "@tanstack/react-start";
+import { providerAccessPermitted } from "./managed-hosting-policy.server";
 import { deleteCookie, getCookie, setCookie, setResponseHeader } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { LOCATIONS } from "@/data/locations";
@@ -40,7 +41,7 @@ const previewSearchSchema = z.object({
 }).strict();
 
 function previewConfigured() {
-  return process.env["INTUI_PREVIEW_ENABLED"] === "true" &&
+  return providerAccessPermitted() && process.env["INTUI_PREVIEW_ENABLED"] === "true" &&
     process.env["INTUI_LIVE_ENABLED"] === "true" &&
     !!process.env["INTUI_API_KEY"]?.trim();
 }

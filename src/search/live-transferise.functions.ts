@@ -1,5 +1,6 @@
 /** Public read-only quote gateway. Booking and payment remain on the provider website. */
 import { createServerFn } from "@tanstack/react-start";
+import { providerAccessPermitted } from "./managed-hosting-policy.server";
 import { getRequestHeader, setResponseHeader } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { isTransferiseProductionKey } from "@/providers/transferise/production";
@@ -17,7 +18,7 @@ import type { LiveSearchAvailability, LiveProviderId } from "@/domain/live";
 function headers() {
   setResponseHeader("Cache-Control", "no-store, private");
 }
-const enabled = () => process.env["PUBLIC_TRANSFER_SEARCH_ENABLED"] === "true";
+const enabled = () => providerAccessPermitted() && process.env["PUBLIC_TRANSFER_SEARCH_ENABLED"] === "true";
 const transferiseReady = () =>
   process.env["TRANSFERISE_PUBLIC_ENABLED"] !== "false" &&
   isTransferiseProductionKey(process.env["TRANSFERISE_PRODUCTION_API_KEY"]?.trim());

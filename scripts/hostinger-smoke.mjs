@@ -37,6 +37,11 @@ Object.assign(env, {
 async function check(path, status = 200) {
   const res = await fetch(base + path, { redirect: "manual", signal: AbortSignal.timeout(5000) });
   assert.equal(res.status, status, path + " HTTP status");
+  if (path !== "/robots.txt" && path !== "/sitemap.xml") {
+    assert.match(res.headers.get("x-robots-tag") ?? "", /noindex, nofollow/i, path);
+    assert.match(res.headers.get("cache-control") ?? "", /no-store/i, path);
+    assert.equal(res.headers.get("x-content-type-options"), "nosniff", path);
+  }
   return res.text();
 }
 
@@ -105,20 +110,33 @@ await withServer({}, async () => {
   ]) {
     assert.match(await check(path), /This preview is disabled/, path);
   }
-  assert.match(await check("/robots.txt"), /Disallow: \/_serverFn/);
+  assert.match(await check("/robots.txt"), /User-agent: \*\s+Disallow: \/\s*$/);
   assert.match(await check("/sitemap.xml"), /<loc>https:\/\/www\.airportridefinder\.com\/<\/loc>/);
   assert.match(await check("/hostinger-smoke-nonexistent", 404), /Page not found/);
 });
 
-// Runtime flags must be read by the running server, not frozen into the build.
+// Even accidental activation flags must not enable providers on managed staging.
 // The HTTP-only check does not execute browser JavaScript or contact Alps.
 await withServer({
   PUBLIC_TRANSFER_SEARCH_ENABLED: "true",
   TRANSFERISE_PUBLIC_ENABLED: "false",
   ALPS2ALPS_PUBLIC_ENABLED: "true",
+  INTUI_PREVIEW_ENABLED: "true",
+  INTUI_LIVE_ENABLED: "true",
+  GETTRANSFER_SANDBOX_PREVIEW_ENABLED: "true",
+  GETTRANSFER_PRODUCTION_PREVIEW_ENABLED: "true",
+  TRANSFERISE_SANDBOX_PREVIEW_ENABLED: "true",
+  TRANSFERISE_PRODUCTION_PREVIEW_ENABLED: "true",
+  ALPS2ALPS_SANDBOX_PREVIEW_ENABLED: "true",
 }, async () => {
   const home = await check("/");
-  assert.match(home, /content="index, follow"/i);
+  assert.match(home, /content="noindex, nofollow"/i);
+  assert.match(home, /Live search is being prepared/);
+  assert.match(await check("/gettransfer-preview"), /GetTransfer private preview is disabled/);
+  assert.match(await check("/intui-preview"), /This preview is disabled/);
+  for (const path of ["/alps-preview", "/gettransfer-production-preview", "/transferise-preview", "/transferise-production-preview"]) {
+    assert.match(await check(path), /disabled/i, path);
+  }
 });
 
 console.log("Hostinger Node SSR smoke checks passed.");

@@ -167,3 +167,19 @@ and entry file `hostinger-start.js`. Set the non-secret environment variable
 the standard build deliberately keeps the original Lovable target. CI exercises
 the exact standard command with the variable for both Bun and npm, while the
 ordinary CI job verifies that the default output is not relocated.
+
+### Stage 3a — managed staging isolation
+
+The tracked Node launcher marks the runtime before Nitro is imported. All public
+and private provider functions fail closed even if their feature flags or secrets
+are accidentally enabled. This is an intentional temporary code-level gate, not
+a configurable readiness assertion. Lovable behavior is unchanged.
+
+Managed application responses carry X-Robots-Tag, no-store/private, nosniff,
+frame denial and referrer-policy headers. The Node artifact also has a restrictive
+robots.txt; a host-level override must be corrected in hPanel or verified before
+cutover. Robots rules are not access control. Do not transfer provider keys yet.
+
+Next: verify Hostinger ingress IP handling and spoof resistance, choose durable
+shared budgets appropriate to the actual worker/storage topology, cover private
+preview RPCs, and review npm advisory findings. No provider activation until then.

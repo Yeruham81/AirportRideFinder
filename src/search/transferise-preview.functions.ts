@@ -4,6 +4,7 @@
  * An explicitly marked test booking_url can be opened manually by the developer.
  */
 import { createServerFn } from "@tanstack/react-start";
+import { providerAccessPermitted } from "./managed-hosting-policy.server";
 import { deleteCookie, getCookie, setCookie, setResponseHeader } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { searchTransferisePlacesSandbox, searchTransferiseSelectedSandbox } from "@/providers/transferise/sandbox-client.server";
@@ -24,7 +25,7 @@ function restrictResponse() {
   setResponseHeader("X-Robots-Tag", "noindex, nofollow");
 }
 function enabled() {
-  return process.env["TRANSFERISE_SANDBOX_PREVIEW_ENABLED"] === "true";
+  return providerAccessPermitted() && process.env["TRANSFERISE_SANDBOX_PREVIEW_ENABLED"] === "true";
 }
 function secrets() {
   return {

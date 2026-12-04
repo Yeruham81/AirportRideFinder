@@ -3,6 +3,7 @@
  * Never registers public adapters, creates transfers, pays or redirects.
  */
 import { createServerFn } from "@tanstack/react-start";
+import { providerAccessPermitted } from "./managed-hosting-policy.server";
 import { deleteCookie, getCookie, setCookie, setResponseHeader } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { productionRouteInfo } from "@/providers/gettransfer/production-client.server";
@@ -22,7 +23,7 @@ function privacyHeaders() {
 }
 
 function enabled(): boolean {
-  return process.env["GETTRANSFER_PRODUCTION_PREVIEW_ENABLED"] === "true";
+  return providerAccessPermitted() && process.env["GETTRANSFER_PRODUCTION_PREVIEW_ENABLED"] === "true";
 }
 
 function privateSecrets() {

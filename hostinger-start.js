@@ -1,3 +1,5 @@
 // Managed hosting launcher, deliberately not named server.js (Nitro auto-discovers that name).
-// Only executed by Node after the Hostinger build has completed.
-import "./hostinger-dist/server/index.mjs";
+// Mark the runtime before any bundled modules are evaluated. A misconfigured
+// environment cannot accidentally bypass the managed-host safety policy.
+process.env.ARF_MANAGED_NODE = "true";
+await import("./hostinger-dist/server/index.mjs");
