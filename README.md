@@ -300,3 +300,13 @@ removed on the next database open; real counters remain intact. The permanent
 CI store/runtime tests retain concurrency, restart, expiry and failure checks,
 and built-server checks verify retired endpoints and provider isolation.
 Edge/WAF coverage and final production hostname checks remain deployment gates.
+
+### Stage 3d.1 — critical dependency remediation
+
+The read-only resolver confirmed cross-spawn 7.1.0 and shell-quote 1.11.0
+eliminate both critical package findings (20 to 18 total in the candidate).
+Full npm regeneration touched 111 entries, so only the two verified registry
+records and matching Bun resolutions/overrides are committed, preserving all
+other package records. CI checks frozen installs, installed versions, audit
+regression and both managed/legacy builds. No supplier access or deployment
+changes are included.

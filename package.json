@@ -17,7 +17,9 @@
     "test:hostinger": "node scripts/hostinger-smoke.mjs"
   },
   "overrides": {
-    "rolldown": "1.2.1"
+    "rolldown": "1.2.1",
+    "cross-spawn": "7.1.0",
+    "shell-quote": "1.11.0"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",

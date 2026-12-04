@@ -20,6 +20,8 @@ jobs:
           bun-version: latest
       - name: Install locked dependencies
         run: bun install --frozen-lockfile
+      - name: Verify resolved critical dependency versions
+        run: node scripts/verify-critical-dependencies.mjs
       - name: Unit tests (mocked APIs)
         run: bunx vitest run
       - name: Production build (regenerates TanStack route types)
@@ -49,6 +51,8 @@ jobs:
           bun-version: latest
       - name: Install locked dependencies
         run: bun install --frozen-lockfile
+      - name: Verify resolved critical dependency versions
+        run: node scripts/verify-critical-dependencies.mjs
       - name: Build Node.js production server
         env:
           NITRO_PRESET: node-server
@@ -73,6 +77,8 @@ jobs:
           node-version: '24'
       - name: Install npm locked dependencies
         run: npm ci --include=dev --no-audit --no-fund
+      - name: Verify resolved critical dependency versions
+        run: node scripts/verify-critical-dependencies.mjs
       - name: Unit tests (mocked APIs)
         run: npm test
       - name: Build Node.js production server
@@ -119,6 +125,7 @@ jobs:
             const report = JSON.parse(readFileSync("audit-"+name+".json","utf8"));
             if (report.error || !report.metadata?.vulnerabilities) throw new Error("Audit unavailable: "+name);
             console.log(name, JSON.stringify(report.metadata.vulnerabilities));
+            if (report.vulnerabilities?.["cross-spawn"] || report.vulnerabilities?.["shell-quote"]) throw new Error("Critical dependency regression: "+name);
             for (const [pkg, v] of Object.entries(report.vulnerabilities ?? {})) {
               console.log(pkg, v.severity, "direct="+v.isDirect, "range="+v.range, "via="+JSON.stringify(v.via), "fix="+JSON.stringify(v.fixAvailable));
             }
