@@ -92,7 +92,10 @@ describe("Public homepage to real-data comparison", () => {
       bags: 2,
       currency: "EUR",
     });
-    expect(screen.getByRole("link", { name: "Continue to Transferise" })).toHaveAttribute(
+    // Booking links resolve asynchronously after offer rows have rendered.
+    // Wait for the actual verified link instead of assuming the heading and
+    // link are committed in the same React render.
+    expect(await screen.findByRole("link", { name: "Continue to Transferise" })).toHaveAttribute(
       "href",
       "https://transferise.com/search?ref=p4",
     );
