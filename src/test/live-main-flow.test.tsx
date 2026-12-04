@@ -145,6 +145,8 @@ describe("Public homepage to real-data comparison", () => {
     );
     mocks.alps.mockImplementation(async (query) => {
       const params = new URL(buildAlpsPublicQuoteUrl(query, "winter")).searchParams;
+      // Capture once: the referral validator rejects a lifetime over 60 seconds.
+      const quotedAt = Date.now();
       return {
         status: "ok",
         bagMode: "winter",
@@ -157,8 +159,8 @@ describe("Public homepage to real-data comparison", () => {
             maxLuggage: 0,
             actionable: true,
             bookingUrl: `https://booking.alps2alps.com/booking/quick-checkout?${params}&vehicle=10`,
-            quotedAt: Date.now(),
-            expiresAt: Date.now() + 60_000,
+            quotedAt,
+            expiresAt: quotedAt + 60_000,
           },
         ],
       };
