@@ -438,3 +438,12 @@ basket quote (maximum two unauthenticated GETs). Report only validated prices,
 baggage mapping, referral counts and discount percentage; no URLs or bookings.
 Server-side verification does not establish browser CORS behavior; verify that
 separately before enabling public search. CI uses mocked responses only.
+
+### Stage 4d.2 — cross-spawn advisory regression
+The baseline audit reported GHSA-w3gc-668g-rf8f (CVSS 8.1, affected
+>=7.0.0 <7.1.1); production audit remained zero. Both isolated npm and Bun
+7.1.2 candidates passed 282 tests, managed build, type checks, smoke tests
+and zero-advisory npm audits. The permanent update changes only the existing
+cross-spawn override, its package records/integrity in both locks, and the
+version assertion; retain other locked versions and omit unrelated resolver
+churn. Remove candidate workflow; final regular CI must verify exact locks.
