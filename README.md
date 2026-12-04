@@ -464,3 +464,18 @@ process environment or public/preview activation gates. Fixed Geneva ->
 Chamonix, two adults, one-way, 21 days ahead 14:00 local. Report safe numeric
 price/count information and matching pickup-time count, no provider IDs,
 credentials, tokens, URLs or booking links. No retries; mocked CI only.
+
+Stage 4d.3 runtime: Alps B2B sandbox returned three prices (EUR 257.40,
+262.35, 306.90), vehicle catalog available, all three pickup times matched,
+zero omitted and zero actionable offers. Retire the sandbox probe.
+
+### Stage 4e.1 — controlled GetTransfer sandbox verification
+Only POST /__arf-quote-check/gettransfer-sandbox is active. Same independent
+bearer, verified staging loopback/HTTPS guard, all ten flags off and durable
+quota. Fixed Heathrow -> Central London, two adults, USD, 21 days ahead at
+14:00 local. One GET to the fixed sandbox route_info endpoint, using a sandbox
+token distinct from the configured production token. Bounded response body
+and deadline; no redirects, retries, booking requests or public activation.
+Report validated immediate prices only, category counts and safe status;
+indicative minima are never offers. CI is mocked. Production IP authorization
+and quote behavior are separate subsequent tests.
