@@ -9,6 +9,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { fakeManagedSecrets } from "./managed-test-canaries.mjs";
 
 async function until(fn, label, ms=15000) {
   const end=Date.now()+ms;
@@ -48,7 +49,7 @@ for(const key of Object.keys(env)) if(/^(PUBLIC_TRANSFER_SEARCH_|TRANSFERISE_|AL
 for(const key of ["PUBLIC_TRANSFER_SEARCH_ENABLED","TRANSFERISE_PUBLIC_ENABLED","ALPS2ALPS_PUBLIC_ENABLED",
   "INTUI_PREVIEW_ENABLED","INTUI_LIVE_ENABLED","GETTRANSFER_SANDBOX_PREVIEW_ENABLED","GETTRANSFER_PRODUCTION_PREVIEW_ENABLED",
   "TRANSFERISE_SANDBOX_PREVIEW_ENABLED","TRANSFERISE_PRODUCTION_PREVIEW_ENABLED","ALPS2ALPS_SANDBOX_PREVIEW_ENABLED"])env[key]="true";
-Object.assign(env,{NODE_ENV:"production",ARF_MANAGED_NODE:"false",HOST:"127.0.0.1",NITRO_HOST:"127.0.0.1",PORT:String(port),NITRO_PORT:String(port)});
+Object.assign(env,fakeManagedSecrets,{NODE_ENV:"production",ARF_MANAGED_NODE:"false",HOST:"127.0.0.1",NITRO_HOST:"127.0.0.1",PORT:String(port),NITRO_PORT:String(port)});
 let ws;
 try {
   launch(process.execPath,["hostinger-start.js"],env);
@@ -149,6 +150,9 @@ try {
     const response=documentResponses.get(r.loaderId);
     assert.equal(response.url,target,path+" document URL");
     assert.equal(response.status,status,path+" HTTP status");
+    const html=await evaluate("document.documentElement.outerHTML");
+    for(const [key,value] of Object.entries(fakeManagedSecrets))
+      assert.ok(!html.includes(value),"fake runtime credential in rendered document: "+key+" "+path);
   }
   async function checkDisabled(width,path) {
     await navigate(path);

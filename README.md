@@ -612,3 +612,20 @@ Only an invalid interception ID on an allowed local/font request with
 independently confirmed Network.loadingFailed cancellation may be classified
 as benign; all unmatched errors and unexpected external requests still fail.
 No application changes and no repeat of live supplier probe.
+
+### Stage 5e.1 — managed handler and credential isolation
+Run 47439383680 passed all six CI jobs with zero unresolved/cancelled
+interception errors. Stage 5d CORS success remains valid for staging.
+Exercise 22 real data/status/login handlers and six sign-out handlers
+with mocked TanStack transport, hostile flags, fake configured keys and
+signed session. Require rejection before cookie verification, quotas or
+upstream fetch, and privacy headers on private responses. This is direct
+handler coverage, not a wire-level HTTP RPC penetration test.
+Build the managed output with ten distinct fake secret markers, inspect
+every public file (including compressed files) and check rendered
+documents with the same fake runtime credentials. No real secrets used;
+no dependency, public feature or application changes. Canary scan covers
+literal values, not an exhaustive proof of all possible leaks.
+Remaining gates: actual production ingress/IPv6 and WAF verification,
+supplier usage limits, final origin CORS, deployment/rollback, SEO,
+production activation policy. No merge, DNS changes or supplier activation.
