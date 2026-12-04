@@ -4,7 +4,9 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:net";
-import { access } from "node:fs/promises";
+import { access, mkdtemp, chmod, rm, realpath } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 const entry = "hostinger-start.js";
@@ -29,6 +31,7 @@ for (const key of Object.keys(env)) {
 delete env.ARF_IP_DIAGNOSTIC_TOKEN;
 delete env.ARF_CLIENT_ID_SECRET;
 delete env.ARF_BUDGET_DIRECTORY;
+delete env.ARF_BUDGET_PROBE_TOKEN;
 Object.assign(env, {
   NODE_ENV: "production",
   HOST: "127.0.0.1",
@@ -108,6 +111,9 @@ await withServer({}, async () => {
   const hidden = await fetch(base + "/__arf-ip-diagnostic", { method: "POST" });
   assert.equal(hidden.status, 404, "retired diagnostic route");
   await hidden.text();
+  const disabled = await fetch(base + "/__arf-budget-probe", { method: "POST", headers: { authorization: "Bearer " + "b".repeat(64) } });
+  assert.equal(disabled.status, 404, "budget probe off without explicit token");
+  await disabled.text();
   const home = await check("/");
   assert.match(home, /Compare Airport Transfer Prices Worldwide/);
   assert.match(home, /content="noindex, nofollow"/i);
@@ -177,3 +183,49 @@ await withServer({
 }, "require");
 
 console.log("Hostinger Node SSR smoke checks passed (direct and require startup).");
+
+const probeDir = await mkdtemp(join(await realpath(tmpdir()), "arf-probe-"));
+await chmod(probeDir, 0o700);
+const probeToken = "b".repeat(64);
+const probeEnv = {
+  ARF_BUDGET_DIRECTORY: probeDir,
+  ARF_CLIENT_ID_SECRET: "c".repeat(64),
+  ARF_BUDGET_PROBE_TOKEN: probeToken,
+};
+const probeUrl = base + "/__arf-budget-probe";
+const auth = { authorization: "Bearer " + probeToken };
+async function probe() {
+  const res = await fetch(probeUrl, { method: "POST", headers: auth, signal: AbortSignal.timeout(5000) });
+  assert.match(res.headers.get("cache-control") ?? "", /no-store/);
+  assert.match(res.headers.get("x-robots-tag") ?? "", /noindex/);
+  const report = await res.json();
+  assert.deepEqual(Object.keys(report).sort(), ["budget", "clientKeyReady"]);
+  // Local CI isn't the approved Hostinger staging hostname.
+  assert.equal(report.clientKeyReady, false);
+  return { status: res.status, budget: report.budget };
+}
+try {
+  await withServer(probeEnv, async () => {
+    for (const opts of [
+      { method: "GET", headers: auth },
+      { method: "POST" },
+      { method: "POST", headers: { authorization: "Bearer " + "d".repeat(64) } },
+    ]) {
+      const denied = await fetch(probeUrl, opts);
+      assert.equal(denied.status, 404);
+      await denied.text();
+    }
+    const results = await Promise.all(Array.from({ length: 8 }, () => probe()));
+    assert.equal(results.filter(r => r.status === 200 && r.budget === "allowed").length, 3);
+    assert.equal(results.filter(r => r.status === 429 && r.budget === "limited").length, 5);
+    console.log("PASS built server: authenticated concurrent requests respect fixed synthetic quota");
+  }, "require");
+  await withServer(probeEnv, async () => {
+    assert.deepEqual(await probe(), { status: 429, budget: "limited" });
+    console.log("PASS built server: quota survives a new server process");
+  });
+  await withServer({ ...probeEnv, ARF_BUDGET_DIRECTORY: join(probeDir, "nonexistent") }, async () => {
+    assert.deepEqual(await probe(), { status: 503, budget: "unavailable" });
+    console.log("PASS built server: missing storage fails closed");
+  });
+} finally { await rm(probeDir, { recursive: true, force: true }); }

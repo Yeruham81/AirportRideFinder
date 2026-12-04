@@ -6,7 +6,7 @@ import { isAbsolute, join, resolve, sep } from "node:path";
 
 const MAX_ROWS = 4096;
 const MAX_PAGES = 4096;
-const KEY = /^(?:public:global|preview:login:global|preview:(?:search|autocomplete):global|public:(?:places|quote):[a-f0-9]{64}|preview:(?:search|autocomplete):[a-f0-9]{64})$/;
+const KEY = /^(?:probe:global|public:global|preview:login:global|preview:(?:search|autocomplete):global|public:(?:places|quote):[a-f0-9]{64}|preview:(?:search|autocomplete):[a-f0-9]{64})$/;
 
 export function validatePrivateBudgetDir(directory) {
   if (typeof directory !== "string" || !isAbsolute(directory)) throw new Error("Private absolute directory required");

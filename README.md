@@ -272,3 +272,18 @@ The database is lazily opened on actual budget use; provider isolation remains
 unconditional. CI tests dispatch, bridge storage and existing staging smoke.
 The next step must verify the deployed runtime integration with synthetic
 requests and WAF/edge protection before suppliers are enabled.
+
+### Stage 3c.4a — deployed runtime verification
+
+An opt-in POST /__arf-budget-probe uses the same lazy SQLite runtime bridge
+and database, with a fixed isolated synthetic global bucket (3 requests per
+5 minutes). It cannot use or reset supplier quotas. Configure the independent
+ARF_BUDGET_PROBE_TOKEN only for verification; unauthenticated requests or
+wrong methods return 404. Authorized requests return 200 allowed, 429 limited,
+or 503 unavailable plus a boolean indicating whether the actual request can
+produce the managed client budget key. No addresses, digests or secrets are
+returned. Remove the probe token after testing; remove the endpoint in the
+following cleanup. Existing supplier gates remain closed. Built-server smoke
+checks exercise authentication, concurrent requests, persistence across
+restarts, and unavailable storage. External WAF/edge settings and production
+hostname verification remain separate steps.

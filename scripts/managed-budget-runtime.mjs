@@ -8,16 +8,21 @@ export const BUDGET_BRIDGE = Symbol.for("arf.managed-budget.v1");
 export function createManagedBudgetBridge(directory, secret) {
   let store;
   const validSecret = typeof secret === "string" && /^[a-f0-9]{64}$/.test(secret);
-  const consume = (rules, now) => {
-    if (!validSecret || !directory || !rules.length) return false;
+  const reserve = (rules, now) => {
+    if (!validSecret || !directory || !rules.length) return "unavailable";
     try {
       store ??= openBudgetStore(directory);
-      return store.consume(rules, now) === "allowed";
+      return store.consume(rules, now);
     } catch {
-      return false;
+      return "unavailable";
     }
   };
+  const consume = (rules, now) => reserve(rules, now) === "allowed";
   return Object.freeze({
+    // Fixed isolated synthetic bucket; cannot change supplier quotas.
+    probe(now) {
+      return reserve([{ key: "probe:global", max: 3, cost: 1, windowMs: 300000 }], now);
+    },
     publicBudget(client, action, now) {
       return consume(publicBudgetRules(client, action), now);
     },
