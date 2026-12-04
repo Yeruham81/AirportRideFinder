@@ -198,3 +198,14 @@ Hostinger redeploy, trigger Verify temporary Hostinger deployment manually
 (or add the verify-hostinger-staging label to the migration PR while the
 workflow exists only on this branch). Remove the label before reusing it.
 Do not run the external verification against an older deployment.
+
+### LiteSpeed startup compatibility
+
+Hostinger's lsnode.js loads the selected application entry with synchronous
+require(). The entry and its static dependency graph must not contain
+top-level await. The entry uses an ordered synchronous side-effect import
+to mark managed hosting before importing Nitro. Keep both tracked launcher
+files in the deployed root. CI exercises direct CLI startup and CommonJS
+require() startup against the same built server, including security headers
+and fail-closed provider flags. The require test models the observed loader
+contract, not the full LiteSpeed process manager; verify on hPanel after deploy.

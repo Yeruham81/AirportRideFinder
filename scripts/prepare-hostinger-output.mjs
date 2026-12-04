@@ -13,4 +13,5 @@ await rm(target, { recursive: true, force: true });
 await rename(source, target);
 await access(new URL("server/index.mjs", target));
 await access(new URL("../hostinger-start.js", import.meta.url));
+await access(new URL("../hostinger-runtime.js", import.meta.url));
 console.log("Hostinger output ready: hostinger-dist/; entry: hostinger-start.js");

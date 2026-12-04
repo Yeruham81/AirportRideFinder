@@ -9,6 +9,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 const entry = "hostinger-start.js";
 await access(entry);
+await access("hostinger-runtime.js");
 await access("hostinger-dist/server/index.mjs");
 await access("hostinger-dist/public/");
 
@@ -60,8 +61,12 @@ async function check(path, status = 200) {
   return body;
 }
 
-async function withServer(extra, verify) {
-  const child = spawn(process.execPath, [entry], {
+async function withServer(extra, verify, mode = "direct") {
+  const args = mode === "require"
+    ? ["--input-type=commonjs", "-e", 'require("./hostinger-start.js")']
+    : [entry];
+  console.log("Starting managed server:", mode);
+  const child = spawn(process.execPath, args, {
     env: { ...env, ...extra },
     stdio: "inherit",
   });
@@ -134,6 +139,8 @@ await withServer({}, async () => {
 // Even accidental activation flags must not enable providers on managed staging.
 // The HTTP-only check does not execute browser JavaScript or contact Alps.
 await withServer({
+  // Prove the launcher overrides a misconfigured runtime marker.
+  ARF_MANAGED_NODE: "false",
   PUBLIC_TRANSFER_SEARCH_ENABLED: "true",
   TRANSFERISE_PUBLIC_ENABLED: "false",
   ALPS2ALPS_PUBLIC_ENABLED: "true",
@@ -153,6 +160,6 @@ await withServer({
   for (const path of ["/alps-preview", "/gettransfer-production-preview", "/transferise-preview", "/transferise-production-preview"]) {
     assert.match(await check(path), /disabled/i, path);
   }
-});
+}, "require");
 
-console.log("Hostinger Node SSR smoke checks passed.");
+console.log("Hostinger Node SSR smoke checks passed (direct and require startup).");

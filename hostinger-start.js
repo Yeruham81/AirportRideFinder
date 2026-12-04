@@ -1,5 +1,6 @@
-// Managed hosting launcher, deliberately not named server.js (Nitro auto-discovers that name).
-// Mark the runtime before any bundled modules are evaluated. A misconfigured
-// environment cannot accidentally bypass the managed-host safety policy.
-process.env.ARF_MANAGED_NODE = "true";
-await import("./hostinger-dist/server/index.mjs");
+// Managed hosting launcher; keep the entry compatible with both Node's CLI
+// and LiteSpeed lsnode.js, which loads it using synchronous require().
+// Side-effect imports are evaluated in dependency order, so the managed
+// policy marker is installed before Nitro is evaluated. No top-level await.
+import "./hostinger-runtime.js";
+import "./hostinger-dist/server/index.mjs";
