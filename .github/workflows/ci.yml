@@ -135,3 +135,26 @@ jobs:
           }
           if (failed) throw new Error("Dependency advisory regression or audit unavailable");
           NODE
+
+  managed-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install npm locked dependencies
+        run: npm ci --include=dev --no-audit --no-fund
+      - name: Verify installed Chromium
+        run: google-chrome --version
+      - name: Build managed Node server
+        env:
+          NITRO_PRESET: node-server
+        run: npm run build
+      - name: Real Chromium regression (no supplier traffic)
+        run: node scripts/test-managed-browser.mjs
+      - name: Confirm lockfiles and robots source unchanged
+        run: git diff --exit-code -- bun.lock package-lock.json public/robots.txt

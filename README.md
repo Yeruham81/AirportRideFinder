@@ -534,3 +534,19 @@ coverage, production ingress and IP trust validation, deployment/rollback,
 SEO and monitoring. Transferise and Alps public referral URL validations do
 not establish credited conversions. GetTransfer and Intui booking/referral
 attribution remains unverified and these integrations stay non-actionable.
+
+### Stage 5a — managed real-browser regression
+Stage 4 cleanup CI and external HTTPS verification succeeded, including
+GET/POST 404 on all ten retired diagnostic paths. Hostinger overrides
+robots.txt; independent noindex header was verified, hPanel crawler settings
+remain a gate. Add a dedicated Chromium job against the exact npm-locked
+managed Node build. No app dependencies or supplier credentials added.
+Use Node 24 CDP with runner-installed Chrome, block external page requests
+before dispatch (Google Fonts CSS replaced locally; no real supplier calls).
+Check four viewport widths (360/390/768/1440), homepage and direct search,
+disabled forms under deliberately hostile flags, loaded JS/images,
+no horizontal overflow, noindex, hydrated client navigation, all six
+disabled previews, 404, uncaught JS errors and failed local resources.
+This is a Chromium baseline, not cross-browser or real supplier browser
+verification. Later stages cover enabled mocked searches, performance,
+Alps CORS and production/edge safeguards. No deployment or activation.
