@@ -62,12 +62,12 @@ jobs:
           const a=await get(apex+"/");
           if([301,302,307,308].includes(a.status)){
             assert.equal(new URL(a.headers.get("location"),apex).href,base+"/");
+            await a.body?.cancel();
           }else{
             assert.equal(a.status,200);locked(a);
             assert.match(await a.text(),/Live search is being prepared/);
             console.log("PENDING: canonical apex redirect");
           }
-          await a.body?.cancel();
           for(const origin of [base,apex]){
             const r=await get(origin.replace("https:","http:")+"/");
             assert.ok([301,302,307,308].includes(r.status),"HTTP must redirect");
