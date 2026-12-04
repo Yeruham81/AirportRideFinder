@@ -63,6 +63,11 @@ async function check(path, status = 200) {
     assert.equal(res.headers.get("x-content-type-options"), "nosniff", path);
     assert.equal(res.headers.get("x-frame-options"), "DENY", path);
     assert.equal(res.headers.get("referrer-policy"), "strict-origin-when-cross-origin", path);
+    assert.equal(res.headers.get("permissions-policy"), "camera=(), microphone=(), geolocation=(), payment=(), usb=()", path);
+    assert.equal(res.headers.get("content-security-policy"), "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'; connect-src 'self' https://booking.alps2alps.com", path);
+    assert.match(res.headers.get("content-security-policy-report-only") ?? "", /script-src 'self'(?:;|$)/, path);
+    assert.match(res.headers.get("content-security-policy-report-only") ?? "", /https:\/\/fonts\.gstatic\.com/, path);
+    assert.equal(res.headers.get("strict-transport-security"), null, "local HTTP must not assert HSTS");
   }
   return body;
 }

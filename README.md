@@ -660,3 +660,23 @@ dependencies, legacy runtime policy, activation or deployment changes.
 This bounds the app's RPC payload handling, not upstream proxy buffering,
 connection-level resource use or all HTTP traffic. Staging verification and
 WAF/production ingress checks remain separate gates.
+
+### Stage 5e.3b — managed HTTP security headers
+Stage 5e.3a run 47442868737 passed six jobs and all size boundary checks;
+largest existing RPC fixture was 473 bytes (64 KiB ceiling).
+Enforce CSP object-src none, base-uri self, frame-ancestors none, form-action
+self and connect-src self plus the exact Alps public browser API origin.
+External booking links are navigation, not connections or form actions.
+Observe a stricter document CSP in Report-Only mode (no reporting endpoint,
+no external report traffic); inline TanStack hydration needs nonce/hash work
+before enforcing script-src. Allow Google Fonts CSS/fonts and inline styles
+in that candidate. Add Permissions-Policy denying camera, microphone,
+geolocation, payment and USB. Apply only to managed app responses, not
+immutable static assets or the legacy runtime. HSTS is deferred to verified
+production HTTPS/edge configuration; no shared temporary hostname pinning,
+includeSubDomains or preload. Test real HTTP headers, existing cross-site
+CSRF rejection, 413 responses and Chromium enforced CSP violations, with
+report-only observations informational. Browser coverage still uses disabled
+providers and stubbed fonts; enabled supplier behavior, genuine staging
+headers/cache and final production ingress remain separate gates.
+No provider activation, new dependencies, DNS or deployment changes.

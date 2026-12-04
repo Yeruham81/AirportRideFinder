@@ -102,6 +102,9 @@ function privacy(res,name){
   assert.match(res.headers.get("x-robots-tag")??"",/noindex, nofollow/i,name);
   assert.equal(res.headers.get("x-content-type-options"),"nosniff",name);
   assert.equal(res.headers.get("x-frame-options"),"DENY",name);
+  assert.equal(res.headers.get("permissions-policy"),"camera=(), microphone=(), geolocation=(), payment=(), usb=()",name);
+  assert.match(res.headers.get("content-security-policy")??"",/frame-ancestors 'none'/,name);
+  assert.match(res.headers.get("content-security-policy")??"",/connect-src 'self' https:\/\/booking\.alps2alps\.com/,name);
 }
 function noSecrets(body,name){
   for(const [key,value] of Object.entries(secrets))assert.ok(!body.includes(value),"fake secret in response: "+key+" "+name);
@@ -135,6 +138,17 @@ try{
     if(!logoutNames.includes(name))assert.equal(res.headers.get("set-cookie"),null,name+" must not establish session");
     console.log("PASS HTTP RPC",name);
   }
+  // Verify the existing framework CSRF guard over the compiled HTTP transport.
+  const foreignOrigin="https://untrusted.example";
+  const crossSite=await fetch(base+"/_serverFn/"+encodeURIComponent(ids.get("getLiveSearchAvailability")),{
+    method:"POST",redirect:"manual",headers:{"content-type":"application/json","accept":"application/json",
+      "x-tsr-serverfn":"true","origin":foreignOrigin,"sec-fetch-site":"cross-site","cookie":cookie},
+    body:JSON.stringify(await toJSONAsync({})),signal:AbortSignal.timeout(10000)});
+  const deniedBody=await crossSite.text();noSecrets(deniedBody,"cross-site RPC");
+  assert.equal(crossSite.status,403,"cross-site RPC must be forbidden");
+  assert.equal(crossSite.headers.get("set-cookie"),null,"cross-site must not create a session");
+  privacy(crossSite,"cross-site RPC");
+  console.log("PASS cross-site RPC rejected");
   // Exercise the actual managed transport, not a mocked Request.
   const maxBody=64*1024;
   assert.ok(largestRpcBody<maxBody,"existing RPC fixtures fit within limit");

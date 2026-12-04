@@ -45,6 +45,30 @@ function isH3SwallowedErrorBody(body: string): boolean {
   }
 }
 
+// Enforce the directives that do not require inline hydration changes.
+// Browser-side Alps requests and external booking navigation remain supported.
+// A stricter script/style policy is observed locally before nonce/hash work.
+const MANAGED_CSP = [
+  "object-src 'none'",
+  "base-uri 'self'",
+  "frame-ancestors 'none'",
+  "form-action 'self'",
+  "connect-src 'self' https://booking.alps2alps.com",
+].join("; ");
+const MANAGED_CSP_REPORT_ONLY = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com",
+  "img-src 'self' data: blob:",
+  "connect-src 'self' https://booking.alps2alps.com",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "frame-ancestors 'none'",
+  "form-action 'self'",
+].join("; ");
+const MANAGED_PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=(), payment=(), usb=()";
+
 // Independent of provider flags. All application responses on the managed
 // staging runtime remain non-indexable and uncacheable. Nitro serves static
 // immutable assets separately; do not overwrite their asset cache policy.
@@ -56,6 +80,11 @@ function managedResponse(response: Response): Response {
   headers.set("X-Content-Type-Options", "nosniff");
   headers.set("X-Frame-Options", "DENY");
   headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  headers.set("Permissions-Policy", MANAGED_PERMISSIONS_POLICY);
+  headers.set("Content-Security-Policy", MANAGED_CSP);
+  headers.set("Content-Security-Policy-Report-Only", MANAGED_CSP_REPORT_ONLY);
+  // HSTS belongs at the verified HTTPS boundary. Do not infer TLS from an
+  // unverified forwarded header or pin a temporary shared hosting hostname.
   return new Response(response.body, {
     status: response.status, statusText: response.statusText, headers,
   });

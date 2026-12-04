@@ -133,6 +133,15 @@ try {
     }
   });
   await cdp("Page.enable");await cdp("Runtime.enable");await cdp("Network.enable");
+  // Capture policy events from document start. Report-only violations are
+  // observations, not regressions; enforced violations must be absent.
+  await cdp("Page.addScriptToEvaluateOnNewDocument",{source:`
+    window.__arfCspEvents=[];
+    document.addEventListener("securitypolicyviolation",event=>{
+      window.__arfCspEvents.push({disposition:event.disposition,directive:event.effectiveDirective});
+    });
+  `});
+  const observedCsp=new Map();
   await cdp("Network.setCacheDisabled",{cacheDisabled:true});
   await cdp("Fetch.enable",{patterns:[{urlPattern:"*"}]});
   async function evaluate(expression) {
@@ -150,6 +159,11 @@ try {
     const response=documentResponses.get(r.loaderId);
     assert.equal(response.url,target,path+" document URL");
     assert.equal(response.status,status,path+" HTTP status");
+    const events=await evaluate("window.__arfCspEvents || []");
+    for(const event of events){
+      assert.notEqual(event.disposition,"enforce",path+" enforced CSP violation: "+event.directive);
+      observedCsp.set(event.directive,(observedCsp.get(event.directive)??0)+1);
+    }
     const html=await evaluate("document.documentElement.outerHTML");
     for(const [key,value] of Object.entries(fakeManagedSecrets))
       assert.ok(!html.includes(value),"fake runtime credential in rendered document: "+key+" "+path);
@@ -294,6 +308,9 @@ try {
   console.log("INTERCEPTION_SUMMARY "+JSON.stringify({confirmedCancelled,unresolved}));
   assert.deepEqual(unresolved,[],"unexplained network interception errors");
   assert.deepEqual(external,[],"unexpected external page requests (blocked before network)");
+  const finalEvents=await evaluate("window.__arfCspEvents || []");
+  for(const event of finalEvents)assert.notEqual(event.disposition,"enforce","final enforced CSP violation: "+event.directive);
+  console.log("CSP report-only observations (document snapshots)",JSON.stringify(Object.fromEntries(observedCsp)));
   console.log("PASS 404, no uncaught exceptions, no failed local resources, no external supplier traffic");
 } finally {
   ws?.close();
