@@ -26,3 +26,9 @@ for(const [req,name,version] of [[root,"ws","8.23.0"],[oldMatch,"brace-expansion
   assert.equal(JSON.parse(readFileSync(file,"utf8")).version,version);
   console.log("PASS resolved",name,version);
 }
+
+// The Vitest internal packages are released in lockstep.
+for(const name of ["vitest","@vitest/expect","@vitest/mocker","@vitest/pretty-format","@vitest/runner","@vitest/snapshot","@vitest/spy","@vitest/utils"]) {
+  assert.equal(JSON.parse(readFileSync("node_modules/"+name+"/package.json","utf8")).version,"4.1.12");
+  console.log("PASS installed",name,"4.1.12");
+}

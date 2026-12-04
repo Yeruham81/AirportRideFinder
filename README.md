@@ -352,3 +352,14 @@ lock records change; package.json and all other resolutions remain unchanged.
 Candidate audit: 9 moderate, zero high/critical and zero production findings.
 CI verifies actual consumer resolution and rejects high/critical regressions.
 The committed locks require final CI verification before the next step.
+
+### Stage 3d.5b — Vitest security update
+
+Both isolated candidate jobs passed with Vitest and its seven internal
+packages at 4.1.12. The published metadata also requires Vite as a peer
+(existing Vite 8.1.6 satisfies it) and widens the optional WebdriverIO peer
+range; WebdriverIO is not installed. All other metadata differences were
+checked before writing candidate locks. Only eight package records plus the
+root Vitest declaration change. Candidate audit: 7 moderate, no high/critical
+or production findings. CI checks all eight versions and the two remediated
+advisory entries. Permanent committed locks require full CI verification.
