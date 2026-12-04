@@ -310,3 +310,14 @@ records and matching Bun resolutions/overrides are committed, preserving all
 other package records. CI checks frozen installs, installed versions, audit
 regression and both managed/legacy builds. No supplier access or deployment
 changes are included.
+
+### Stage 3d.2 — targeted production transitive remediation
+
+The isolated resolver and npm audit confirmed js-yaml 4.3.2, nanoid 3.3.18,
+source-map-js 1.2.2 and seroval 1.6.11 remove the four targeted findings.
+Candidate audit: 14 total (5 high, 9 moderate), 2 production (both high),
+zero critical. Only the four registry-verified records and matching Bun
+resolutions/overrides are committed; all other lock records are preserved.
+CI verifies all six remediated versions after frozen installs and rejects
+returning findings. Vite, Nitro, TanStack, Zod and seroval-plugins are unchanged.
+Full builds, mocked APIs, type checks and managed smoke remain required.
