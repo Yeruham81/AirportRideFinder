@@ -36,6 +36,7 @@ jobs:
           const oldVersion="4.1.11", version="4.1.12";
           const names=["vitest","@vitest/expect","@vitest/mocker","@vitest/pretty-format","@vitest/runner","@vitest/snapshot","@vitest/spy","@vitest/utils"];
           const stable=value=>JSON.stringify(Object.entries(value??{}).sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>[k,v&&typeof v==="object"?JSON.stringify(Object.entries(v).sort(([a],[b])=>a.localeCompare(b))):v]));
+          const unexpected=[];
           for(const name of names){
             const key="node_modules/"+name;
             const old=lock.packages[key];
@@ -46,7 +47,7 @@ jobs:
             const next={...old,version,resolved:m.dist.tarball,integrity:m.dist.integrity};
             for(const field of ["dependencies","optionalDependencies","peerDependencies","peerDependenciesMeta","bin"]){
               const expected=JSON.parse(JSON.stringify(old[field]??{}).replaceAll('"'+oldVersion+'"','"'+version+'"'));
-              // The published 4.1.12 metadata has two reviewed peer changes.
+              // The published 4.1.12 metadata has reviewed peer and optionality changes.
               // Keep all other metadata comparisons strict.
               if(name==="vitest"&&field==="peerDependencies"){
                 assert.equal(old.peerDependenciesMeta["@vitest/browser-webdriverio"]?.optional,true);
@@ -55,8 +56,18 @@ jobs:
                 expected.vite="^6.0.0 || ^7.0.0 || ^8.0.0";
                 assert.equal(lock.packages["node_modules/vite"].version,"8.1.6");
               }
-              if(typeof m[field]==="string"||typeof old[field]==="string") assert.equal(m[field],old[field],name+" changed "+field);
-              else assert.equal(stable(m[field]),stable(expected),name+" changed "+field);
+              if(name==="vitest"&&field==="peerDependenciesMeta"){
+                expected.vite={optional:false};
+              }
+              // Collect all unexpected metadata changes, not only the first.
+              // Do not write either candidate lock if any remain unreviewed.
+              const actual=typeof m[field]==="string"||typeof old[field]==="string"?m[field]:stable(m[field]);
+              const wanted=typeof m[field]==="string"||typeof old[field]==="string"?old[field]:stable(expected);
+              if(actual!==wanted){
+                const difference={name,field,expected,actual:m[field]??null};
+                unexpected.push(difference);
+                console.log("unexpected metadata delta",JSON.stringify(difference));
+              }
               if(m[field]!==undefined) next[field]=m[field]; else delete next[field];
             }
             for(const field of ["license","engines","funding"]){
@@ -82,6 +93,7 @@ jobs:
             console.log("resolved",key,JSON.stringify(next));
             console.log("bun resolution",lines[i].trim());
           }
+          assert.equal(unexpected.length,0,"Unreviewed metadata differences: "+JSON.stringify(unexpected));
           p.devDependencies.vitest=version;
           lock.packages[""].devDependencies.vitest=version;
           const before=bun;
