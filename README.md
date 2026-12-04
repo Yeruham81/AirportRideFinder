@@ -629,3 +629,18 @@ literal values, not an exhaustive proof of all possible leaks.
 Remaining gates: actual production ingress/IPv6 and WAF verification,
 supplier usage limits, final origin CORS, deployment/rollback, SEO,
 production activation policy. No merge, DNS changes or supplier activation.
+
+### Stage 5e.2 — compiled HTTP RPC isolation
+Stage 5e.1 run 47440136752 passed six jobs, 282 tests in 38 files and
+public build scan (31 files, 895083 decoded bytes, no fake secret markers).
+Extract generated RPC IDs from the actual compiled resolver manifest using
+TypeScript AST, fail if expected functions are missing or ambiguous. POST
+serialized requests through the real TanStack HTTP transport to 22
+data/status/login functions and six sign-out functions; hostile flags,
+fake credentials and signed cookies. Assert exact denied/signed-out result,
+privacy headers, no new session cookie and no fake secret leakage.
+Require 404 for seven sensitive file paths. A test-only preload blocks
+and records attempted non-loopback fetch calls; require zero attempts.
+No new public routes, dependencies or app changes. This is a local build
+test, not a deployed Hostinger WAF/ingress assessment. Verify the new
+wire-level checks in CI before continuing.
