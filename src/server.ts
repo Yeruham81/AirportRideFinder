@@ -61,6 +61,51 @@ function managedResponse(response: Response): Response {
   });
 }
 
+// Limit RPC payload bytes before TanStack parses or deserializes them.
+// Inspect a clone rather than replacing the original request: the Node runtime
+// attaches trusted native socket metadata to that original request.
+const MAX_MANAGED_RPC_BODY_BYTES = 64 * 1024;
+
+function rpcBodyError(status: 400 | 413): Response {
+  return new Response(status === 413 ? "Request body too large" : "Invalid request body", {
+    status,
+    headers: { "content-type": "text/plain; charset=utf-8" },
+  });
+}
+
+async function checkManagedRpcBody(request: Request): Promise<Response | null> {
+  const length = request.headers.get("content-length");
+  if (length !== null) {
+    if (!/^\d+$/.test(length)) return rpcBodyError(400);
+    if (Number(length) > MAX_MANAGED_RPC_BODY_BYTES) return rpcBodyError(413);
+  }
+  if (!request.body) return null;
+  // Content-Length is only an early rejection hint. Count actual streamed bytes
+  // even when the transport omits it or uses chunked transfer encoding.
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+  try {
+    reader = request.clone().body!.getReader();
+    let bytes = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return null;
+      bytes += value.byteLength;
+      if (bytes > MAX_MANAGED_RPC_BODY_BYTES) {
+        // Cancel both branches of the tee without waiting on either branch.
+        void reader.cancel().catch(() => {});
+        void request.body.cancel().catch(() => {});
+        return rpcBodyError(413);
+      }
+    }
+  } catch {
+    if (reader) void reader.cancel().catch(() => {});
+    if (request.body && !request.body.locked) void request.body.cancel().catch(() => {});
+    return rpcBodyError(400);
+  } finally {
+    reader?.releaseLock();
+  }
+}
+
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
@@ -78,6 +123,10 @@ export default {
         return managedResponse(new Response("Not found", {
           status: 404, headers: { "Cache-Control": "no-store, private", "X-Robots-Tag": "noindex, nofollow" },
         }));
+      }
+      if (isManagedHosting() && (pathname === "/_serverFn" || pathname.startsWith("/_serverFn/"))) {
+        const rejection = await checkManagedRpcBody(request);
+        if (rejection) return managedResponse(rejection);
       }
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);

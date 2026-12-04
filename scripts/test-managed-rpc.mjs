@@ -116,9 +116,11 @@ try{
     await sleep(250);
   }
   assert.ok(ready,"managed HTTP server unavailable");
+  let largestRpcBody=0;
   for(const [name,data,expected] of cases){
     const id=ids.get(name);
     const serialized=JSON.stringify(await toJSONAsync(data===undefined?{}:{data}));
+    largestRpcBody=Math.max(largestRpcBody,Buffer.byteLength(serialized));
     const res=await fetch(base+"/_serverFn/"+encodeURIComponent(id),{method:"POST",redirect:"manual",
       headers:{"content-type":"application/json","accept":"application/json","x-tsr-serverfn":"true",
         "origin":base,"sec-fetch-site":"same-origin","cookie":cookie},body:serialized,signal:AbortSignal.timeout(10000)});
@@ -133,6 +135,37 @@ try{
     if(!logoutNames.includes(name))assert.equal(res.headers.get("set-cookie"),null,name+" must not establish session");
     console.log("PASS HTTP RPC",name);
   }
+  // Exercise the actual managed transport, not a mocked Request.
+  const maxBody=64*1024;
+  assert.ok(largestRpcBody<maxBody,"existing RPC fixtures fit within limit");
+  console.log("PASS normal RPC payloads: largest fixture "+largestRpcBody+" bytes");
+  const limitUrl=base+"/_serverFn/"+encodeURIComponent(ids.get("getLiveSearchAvailability"));
+  const limitHeaders={"content-type":"application/json","accept":"application/json","x-tsr-serverfn":"true",
+    "origin":base,"sec-fetch-site":"same-origin","cookie":cookie};
+  const valid=JSON.stringify(await toJSONAsync({}));
+  const exact=valid+" ".repeat(maxBody-Buffer.byteLength(valid));
+  function streamChunks(parts){
+    return new ReadableStream({start(controller){
+      for(const part of parts)controller.enqueue(new TextEncoder().encode(part));
+      controller.close();
+    }});
+  }
+  async function checkLimit(label,body,status,chunked=false){
+    const response=await fetch(limitUrl,{method:"POST",redirect:"manual",headers:limitHeaders,body,
+      ...(chunked?{duplex:"half"}:{}),signal:AbortSignal.timeout(10000)});
+    const content=await response.text();
+    privacy(response,label);noSecrets(content,label);
+    assert.equal(response.status,status,label);
+    assert.equal(response.headers.get("set-cookie"),null,label);
+    if(status===413)assert.equal(content,"Request body too large",label);
+    else assert.deepEqual(fromCrossJSON(JSON.parse(content),{}).result,{enabled:false,providers:[]},label);
+    console.log("PASS RPC body limit",label);
+  }
+  await checkLimit("exact 64 KiB Content-Length",exact,200);
+  await checkLimit("64 KiB + 1 Content-Length",exact+" ",413);
+  await checkLimit("exact 64 KiB chunked",streamChunks([exact.slice(0,32768),exact.slice(32768)]),200,true);
+  await checkLimit("64 KiB + 1 chunked",streamChunks([exact.slice(0,32768),exact.slice(32768)," "]),413,true);
+  await checkLimit("UTF-8 byte length, not character count",streamChunks(["é".repeat(20000),"é".repeat(13000)]),413,true);
   for(const path of ["/.env","/.env.example","/.git/config","/hostinger-runtime.js","/hostinger-dist/server/index.mjs",
     "/scripts/managed-budget-store.mjs","/private-arf/rate-limits.sqlite"]){
     const res=await fetch(base+path,{redirect:"manual",signal:AbortSignal.timeout(5000)});

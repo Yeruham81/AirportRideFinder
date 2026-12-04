@@ -644,3 +644,19 @@ and records attempted non-loopback fetch calls; require zero attempts.
 No new public routes, dependencies or app changes. This is a local build
 test, not a deployed Hostinger WAF/ingress assessment. Verify the new
 wire-level checks in CI before continuing.
+
+### Stage 5e.3a — managed RPC request body limit
+Stage 5e.2 run 47441427877 passed all six jobs, all 28 wire-level RPC
+functions, seven private paths, Chromium regression and zero supplier fetches.
+Hostinger support reported staging CDN WAF disabled and no verified
+infrastructure request-body limit. Enforce 64 KiB (65536 bytes) for managed
+RPC requests before TanStack parsing. Check declared length and count actual
+streamed bytes even without Content-Length. Preserve the original request
+and native socket metadata. Reject oversized requests with HTTP 413 and
+managed privacy headers; malformed/unreadable bodies return HTTP 400.
+Exercise existing RPC fixtures, exact limit and one byte over with both
+known length and chunked requests, plus multibyte UTF-8. No supplier traffic,
+dependencies, legacy runtime policy, activation or deployment changes.
+This bounds the app's RPC payload handling, not upstream proxy buffering,
+connection-level resource use or all HTTP traffic. Staging verification and
+WAF/production ingress checks remain separate gates.
