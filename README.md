@@ -706,3 +706,13 @@ transport failure rather than multiply downstream failures. Keep all security
 assertions; no WAF, DNS, runtime, supplier or application changes. A failed
 IPv6 preflight does not prove a server-side IPv6 failure; the runner may lack
 IPv6 connectivity. No public origin bypass or load probing.
+
+Stage 5e.3c run 47445996965 restored IPv4 HTTPS (200), while the runner's
+IPv6 TCP connection failed. All seven private paths, retired diagnostics and
+HTTP redirect passed; both oversized RPC requests returned the expected 413
+and body. Six assertions failed only because the public response appended
+an additional CSP policy, upgrade-insecure-requests. Validate the exact
+application directives semantically and allow only this observed addition,
+with negative self-tests for weakened/missing/unknown/duplicate directives.
+Cache assertions after CSP were not reached and require another run.
+No application, security policy or Hostinger configuration changes.
