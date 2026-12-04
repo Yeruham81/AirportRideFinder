@@ -110,11 +110,11 @@ try {
     if(r.exceptionDetails)throw Error(r.exceptionDetails.text);
     return r.result.value;
   }
-  async function navigate(path,status=200) {
+  async function navigate(path,status=200,timeoutMs=15000) {
     documentStatus=null;
     const r=await cdp("Page.navigate",{url:base+path});
     assert.equal(r.errorText,undefined);
-    await until(async()=>documentStatus!==null&&await evaluate("document.readyState === 'complete' && location.pathname === "+JSON.stringify(path.split("?")[0])),"load "+path);
+    await until(async()=>documentStatus!==null&&await evaluate("document.readyState === 'complete' && location.pathname === "+JSON.stringify(path.split("?")[0])),"load "+path,timeoutMs);
     assert.equal(documentStatus,status,path+" HTTP status");
   }
   async function checkDisabled(width,path) {
@@ -160,6 +160,93 @@ try {
   }
   await navigate("/browser-regression-not-found",404);
   assert.match(await evaluate("document.body.innerText"),/Page not found/);
+  // Measure the actual managed build, not a development server. This is a
+  // controlled loopback lab baseline, NOT Lighthouse/CrUX or deployed TTFB.
+  // Cache disabled; warm server; Google Fonts CSS replaced by the interceptor.
+  const observerSource = (() => {
+    window.__arfPerformance = { lcp: null, lcpElement: null, shifts: [], tasks: [] };
+    for (const type of ["largest-contentful-paint", "layout-shift", "longtask"]) {
+      if (!PerformanceObserver.supportedEntryTypes.includes(type)) continue;
+      const observer = new PerformanceObserver(list => {
+        for (const e of list.getEntries()) {
+          const m = window.__arfPerformance;
+          if (type === "largest-contentful-paint") {
+            m.lcp = e.startTime;
+            m.lcpElement = e.element?.tagName ?? null;
+          } else if (type === "layout-shift" && !e.hadRecentInput) {
+            m.shifts.push({ time:e.startTime, value:e.value });
+          } else if (type === "longtask") {
+            m.tasks.push({ time:e.startTime, duration:e.duration });
+          }
+        }
+      });
+      observer.observe({type,buffered:true});
+    }
+  }).toString();
+  await cdp("Page.addScriptToEvaluateOnNewDocument",{source:"("+observerSource+")()"});
+  const profiles=[
+    {name:"desktop",width:1440,height:900,mobile:false,cpu:1,latency:0,down:-1,up:-1},
+    {name:"mobile",width:390,height:844,mobile:true,cpu:4,latency:150,down:200000,up:93750},
+  ];
+  const readPerformance = (() => {
+    const n=performance.getEntriesByType("navigation")[0];
+    const paints=performance.getEntriesByType("paint");
+    const p=window.__arfPerformance;
+    const fcp=paints.find(e=>e.name==="first-contentful-paint")?.startTime ?? null;
+    if(!n || !p)return null;
+    let cls=0, session=0, first=-Infinity,last=-Infinity;
+    for(const shift of p.shifts){
+      if(shift.time-last>1000 || shift.time-first>5000){session=0;first=shift.time;}
+      session+=shift.value;last=shift.time;cls=Math.max(cls,session);
+    }
+    const local=performance.getEntriesByType("resource").filter(e=>e.name.startsWith(location.origin+"/"));
+    const types={js:0,css:0,image:0,other:0};
+    const resources=local.map(e=>{
+      const path=new URL(e.name).pathname;
+      const type=/\.m?js$/i.test(path)?"js":/\.css$/i.test(path)?"css":/\.(avif|webp|jpe?g|png|gif|svg|ico)$/i.test(path)?"image":"other";
+      types[type]+=e.encodedBodySize;
+      return {path,type,encodedBytes:e.encodedBodySize,decodedBytes:e.decodedBodySize,durationMs:Math.round(e.duration)};
+    });
+    return {ttfbMs:n.responseStart-n.requestStart, fcpMs:fcp,lcpMs:p.lcp,lcpElement:p.lcpElement,
+      cls,domContentLoadedMs:n.domContentLoadedEventEnd,loadMs:n.loadEventEnd,
+      longTaskCount:p.tasks.length,longTaskBlockingMs:p.tasks.reduce((sum,e)=>sum+Math.max(0,e.duration-50),0),
+      documentBytes:n.encodedBodySize,resourceCount:local.length,encodedBytes:types,
+      topResources:resources.sort((a,b)=>b.encodedBytes-a.encodedBytes).slice(0,8)};
+  }).toString();
+  const median = values => {
+    const sorted=values.filter(v=>typeof v==="number"&&Number.isFinite(v)).sort((a,b)=>a-b);
+    if(!sorted.length)return null;
+    return sorted[Math.floor(sorted.length/2)];
+  };
+  for(const profile of profiles){
+    await cdp("Emulation.setDeviceMetricsOverride",{width:profile.width,height:profile.height,deviceScaleFactor:1,mobile:profile.mobile});
+    await cdp("Emulation.setCPUThrottlingRate",{rate:profile.cpu});
+    await cdp("Network.emulateNetworkConditions",{offline:false,latency:profile.latency,downloadThroughput:profile.down,uploadThroughput:profile.up});
+    const samples={"/":[],"/search":[]};
+    for(let iteration=1;iteration<=3;iteration++){
+      for(const path of ["/","/search"]){
+        await navigate(path+"?arf_perf="+profile.name+"-"+iteration,200,45000);
+        // Allow buffered paint observations and hydration to settle; this is
+        // a fixed post-load observation window, not field Core Web Vitals.
+        await sleep(2000);
+        const m=await evaluate("("+readPerformance+")()");
+        assert.ok(m && m.documentBytes>0 && m.resourceCount>0 && m.loadMs>0,"performance sample incomplete");
+        assert.ok(Number.isFinite(m.fcpMs)&&m.fcpMs>0,"FCP observation missing");
+        samples[path].push(m);
+        console.log("PERF_SAMPLE "+JSON.stringify({profile:profile.name,path,iteration,...m}));
+      }
+    }
+    for(const [path,rows] of Object.entries(samples)){
+      const metrics=["ttfbMs","fcpMs","lcpMs","cls","domContentLoadedMs","loadMs","longTaskCount","longTaskBlockingMs","documentBytes","resourceCount"];
+      const medians=Object.fromEntries(metrics.map(key=>[key,median(rows.map(r=>r[key]))]));
+      const encodedBytes=Object.fromEntries(["js","css","image","other"].map(key=>[key,median(rows.map(r=>r.encodedBytes[key]))]));
+      console.log("PERF_BASELINE "+JSON.stringify({profile:profile.name,path,samples:rows.length,
+        lcpSamples:rows.filter(r=>Number.isFinite(r.lcpMs)).length,medians,encodedBytes}));
+    }
+  }
+  await cdp("Emulation.setCPUThrottlingRate",{rate:1});
+  await cdp("Network.emulateNetworkConditions",{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
+  console.log("PASS controlled performance baseline (informational timings; no artificial timing thresholds)");
   await sleep(250);
   assert.deepEqual(exceptions,[],"uncaught browser exceptions");
   assert.deepEqual(badResponses,[],"failed same-origin subresources");

@@ -562,3 +562,18 @@ Use a relative future pickup for the existing combined-provider test to
 avoid calendar-dependent failures. All suppliers mocked, no production
 source, dependencies, flags or deployment changed. Enabled results layout
 in a real browser remains outside this JSDOM regression.
+
+### Stage 5c — controlled performance baseline
+Stage 5b passed all six CI jobs and 279 tests (37 files). Extend the existing
+Chromium job with 12 repeatable measurements: three runs each of homepage
+and search, desktop 1440px and mobile 390px (4x CPU slowdown, 150ms latency,
+1.6 Mbps download / 0.75 Mbps upload). Use warm local Node server and disabled
+browser cache; Google Fonts CSS stubbed, all other external requests blocked.
+Record navigation timing, FCP, observed LCP and element, CLS session-window
+maximum, long-task count/blocking time within the observation window, document
+and resource encoded bytes, JS/CSS/image breakdown and largest resources.
+Print individual samples and median summaries to CI logs, explicitly count
+available LCP observations. Fixed two-second post-load window; timings are
+informational, not Lighthouse score, INP, field CWV, or deployed Hostinger
+performance. Require valid navigation and FCP measurements but no flaky speed
+thresholds. No app source, lockfile, provider or deployment changes.
