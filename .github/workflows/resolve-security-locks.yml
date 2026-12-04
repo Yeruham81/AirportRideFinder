@@ -46,6 +46,15 @@ jobs:
             const next={...old,version,resolved:m.dist.tarball,integrity:m.dist.integrity};
             for(const field of ["dependencies","optionalDependencies","peerDependencies","peerDependenciesMeta","bin"]){
               const expected=JSON.parse(JSON.stringify(old[field]??{}).replaceAll('"'+oldVersion+'"','"'+version+'"'));
+              // The published 4.1.12 metadata has two reviewed peer changes.
+              // Keep all other metadata comparisons strict.
+              if(name==="vitest"&&field==="peerDependencies"){
+                assert.equal(old.peerDependenciesMeta["@vitest/browser-webdriverio"]?.optional,true);
+                assert.ok(!Object.keys(lock.packages).some(k=>k.endsWith("/@vitest/browser-webdriverio")),"Unexpected WebdriverIO installation");
+                expected["@vitest/browser-webdriverio"]="^4.1.11";
+                expected.vite="^6.0.0 || ^7.0.0 || ^8.0.0";
+                assert.equal(lock.packages["node_modules/vite"].version,"8.1.6");
+              }
               if(typeof m[field]==="string"||typeof old[field]==="string") assert.equal(m[field],old[field],name+" changed "+field);
               else assert.equal(stable(m[field]),stable(expected),name+" changed "+field);
               if(m[field]!==undefined) next[field]=m[field]; else delete next[field];
@@ -58,6 +67,17 @@ jobs:
             const i=lines.findIndex(l=>l.trimStart().startsWith('"'+name+'": ['));
             assert.ok(i>=0&&lines[i].includes(name+"@"+oldVersion)&&lines[i].includes(old.integrity),name+" missing Bun resolution");
             lines[i]=lines[i].replace(name+"@"+oldVersion,name+"@"+version).replace(old.integrity,next.integrity).replaceAll('"'+oldVersion+'"','"'+version+'"');
+            if(name==="vitest"){
+              // Rebuild only this package's metadata from the checked registry record.
+              const meta={};
+              for(const field of ["dependencies","optionalDependencies","peerDependencies"]){
+                if(next[field]&&Object.keys(next[field]).length) meta[field]=next[field];
+              }
+              const optionalPeers=Object.keys(next.peerDependenciesMeta??{}).filter(k=>next.peerDependenciesMeta[k].optional===true);
+              if(optionalPeers.length) meta.optionalPeers=optionalPeers;
+              if(next.bin) meta.bin=next.bin;
+              lines[i]="    "+JSON.stringify(name)+": "+JSON.stringify([name+"@"+version,"",meta,next.integrity])+",";
+            }
             bun=lines.join("\n");
             console.log("resolved",key,JSON.stringify(next));
             console.log("bun resolution",lines[i].trim());
