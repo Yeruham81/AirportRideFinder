@@ -227,3 +227,25 @@ gates remain closed independently. Legacy Lovable uses its existing CF-Connectin
 contract, now validates and rejects absent/invalid identities, and retains its
 existing SHA-256 budget hash only if the dedicated HMAC secret is absent. Do not
 merge or enable suppliers until the migration gates and durable limits are verified.
+
+### Stage 3c.1 — durable budget storage candidate
+
+Node 24's built-in SQLite is evaluated without adding npm dependencies. The
+candidate is intentionally not connected to the application runtime or provider
+handlers. It uses an owner-only directory outside web/release roots, one local
+database, rollback journaling, bounded rows, a short lock wait and atomic
+all-or-nothing global/individual budget reservations. It stores only opaque
+digest keys and counts/expiry, never raw IPs or session tokens. An unavailable
+store must deny requests; never fall back to per-process memory on Hostinger.
+
+CI runs four independent Node processes, verifies the shared quota and restart
+persistence, tests expiry, independent preview budgets, malformed input, private
+permissions and corrupt/symlink database rejection. For a host-side check run
+`node scripts/test-managed-budget-store.mjs /absolute/private/directory` with
+Node 24. The directory must already exist, be owned by the app user and mode
+0700, be outside the release/public tree, and use a local filesystem with correct
+SQLite locking. The script creates and removes an isolated test directory. A
+passing test alone does not prove every production worker shares the same
+physical filesystem. Confirm topology with Hostinger; if network/distributed
+storage is involved, select a shared transactional database (e.g. MySQL) instead.
+No new secret, database or provider activation is required for this code-only stage.
