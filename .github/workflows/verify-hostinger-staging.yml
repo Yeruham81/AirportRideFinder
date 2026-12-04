@@ -94,5 +94,63 @@ jobs:
             assert.match(res.headers.get("cache-control")??"",/no-store/i);
             assert.match(res.headers.get("x-robots-tag")??"",/noindex/i);
           });
+          // Stage 5e.3c: bounded external observations only. No credentials,
+          // real provider RPC invocations, load tests or direct-origin probing.
+          function security(res,label) {
+            assert.match(res.headers.get("cache-control")??"",/no-store/i,label);
+            assert.match(res.headers.get("cache-control")??"",/private/i,label);
+            assert.match(res.headers.get("x-robots-tag")??"",/noindex/i,label);
+            assert.equal(res.headers.get("x-content-type-options"),"nosniff",label);
+            assert.equal(res.headers.get("x-frame-options"),"DENY",label);
+            assert.equal(res.headers.get("referrer-policy"),"strict-origin-when-cross-origin",label);
+            assert.equal(res.headers.get("permissions-policy"),"camera=(), microphone=(), geolocation=(), payment=(), usb=()",label);
+            assert.equal(res.headers.get("content-security-policy"),"object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'; connect-src 'self' https://booking.alps2alps.com",label);
+            assert.match(res.headers.get("content-security-policy-report-only")??"",/script-src 'self'(?:;|$)/,label);
+            const age=res.headers.get("age");
+            assert.ok(age===null||Number(age)===0,label+" unexpected cached age");
+            for(const h of ["x-cache","x-hcdn-cache-status","cf-cache-status"]){
+              const value=res.headers.get(h);
+              if(value)assert.doesNotMatch(value,/(?:^|[^a-z])(?:hit|stale)(?:$|[^a-z])/i,label+" "+h);
+            }
+            console.log("CACHE OBSERVATION",label,JSON.stringify(Object.fromEntries(["age","x-cache","x-hcdn-cache-status","cf-cache-status","strict-transport-security"].map(h=>[h,res.headers.get(h)]))));
+          }
+          await verify("HTTP redirect to same HTTPS hostname",async()=>{
+            const res=await fetch(base.replace("https:","http:")+"/",{redirect:"manual",signal:AbortSignal.timeout(10000)});
+            assert.ok([301,302,307,308].includes(res.status));
+            const target=new URL(res.headers.get("location"),base.replace("https:","http:"));
+            assert.equal(target.origin,base);await res.text();
+          });
+          for(const path of ["/","/search","/gettransfer-preview","/hostinger-smoke-nonexistent"]){
+            await verify(path+" managed security headers and cache observations",async()=>{
+              for(let i=0;i<2;i++){
+                const {res}=await get(path,path.includes("nonexistent")?404:200);
+                security(res,path);
+              }
+            });
+          }
+          // Deliberately nonexistent identifier, never a provider function.
+          const rpc=base+"/_serverFn/arf-stage5e3c-nonexistent";
+          for(const chunked of [false,true]){
+            await verify("RPC size ceiling "+(chunked?"streamed":"declared"),async()=>{
+              const payload=new Uint8Array(65537).fill(32);
+              const body=chunked?new ReadableStream({start(c){c.enqueue(payload.subarray(0,32768));c.enqueue(payload.subarray(32768));c.close();}}):payload;
+              const res=await fetch(rpc,{method:"POST",redirect:"manual",headers:{"content-type":"application/json","origin":base,"sec-fetch-site":"same-origin","x-tsr-serverfn":"true"},body,...(chunked?{duplex:"half"}:{}),signal:AbortSignal.timeout(15000)});
+              assert.equal(res.status,413);
+              assert.equal(await res.text(),"Request body too large");
+              security(res,"oversized RPC");
+              assert.equal(res.headers.get("set-cookie"),null);
+            });
+          }
+          for(const path of ["/.env","/.env.example","/.git/config","/hostinger-runtime.js","/hostinger-dist/server/index.mjs","/scripts/managed-budget-store.mjs","/private-arf/rate-limits.sqlite"]){
+            await verify(path+" externally inaccessible",async()=>{
+              const res=await fetch(base+path,{redirect:"manual",signal:AbortSignal.timeout(10000)});
+              // Never read or print potentially sensitive response bodies.
+              await res.body?.cancel();
+              assert.ok([403,404].includes(res.status),path+" HTTP "+res.status);
+            });
+          }
+          const dns=await lookup(new URL(base).hostname,{all:true});
+          console.log("DNS address families observed",JSON.stringify([...new Set(dns.map(x=>x.family))]));
+          console.log("LIMITATION: cache headers are observations, not proof of no cache; IPv6 header overwrite, direct-origin isolation and WAF remain unverified.");
           assert.equal(problems.length,0,problems.join(", "));
           NODE

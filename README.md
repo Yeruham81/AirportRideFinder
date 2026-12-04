@@ -680,3 +680,17 @@ report-only observations informational. Browser coverage still uses disabled
 providers and stubbed fonts; enabled supplier behavior, genuine staging
 headers/cache and final production ingress remain separate gates.
 No provider activation, new dependencies, DNS or deployment changes.
+
+### Stage 5e.3c — deployed staging security observations
+Stage 5e.3b run 47443608334 passed all six jobs and cross-site RPC rejection.
+Chromium recorded 80 report-only script-src-elem observations, no enforced
+violations. Hostinger connector confirmed 2494827 automatically deployed,
+Node 24, active SSL, HTTPS redirect, CDN on and cacheless mode off.
+Extend the existing opt-in verify-hostinger-staging workflow with bounded
+HTTPS/header/cache observations, same-host HTTP redirect, two 65537-byte
+requests to a nonexistent RPC ID (declared and streamed), and private path
+status checks without reading sensitive bodies. No supplier function is
+invoked, no credentials or load tests. DNS family visibility is informational,
+not verification of native IPv6 or IP-header overwrite. No direct-origin
+probing or claims of WAF coverage; cache observations are not exhaustive.
+Run only after the current branch deployment is confirmed. No app changes.
