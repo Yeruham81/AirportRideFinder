@@ -1,0 +1,71 @@
+name: Resolve targeted production security updates
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+jobs:
+  resolve-production:
+    if: github.head_ref == 'migration/hostinger-stage-1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Resolve four compatible transitive fixes
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import { readFileSync, writeFileSync } from "node:fs";
+          import { execFileSync } from "node:child_process";
+          const fixes = {"js-yaml":"4.3.2","nanoid":"3.3.18","source-map-js":"1.2.2","seroval":"1.6.11"};
+          const p = JSON.parse(readFileSync("package.json","utf8"));
+          for (const [name, version] of Object.entries(fixes)) {
+            const metadata = JSON.parse(execFileSync("npm",["view",name+"@"+version,"version","dist.integrity","dist.tarball","dependencies","peerDependencies","optionalDependencies","engines","bin","license","funding","--json"],{encoding:"utf8"}));
+            console.log("registry",name,JSON.stringify(metadata));
+          }
+          p.overrides = {...p.overrides,...fixes};
+          writeFileSync("package.json",JSON.stringify(p,null,2)+"\n");
+          NODE
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          bun install --lockfile-only --ignore-scripts
+          node --input-type=module <<'NODE'
+          import { readFileSync } from "node:fs";
+          import { execFileSync } from "node:child_process";
+          import assert from "node:assert/strict";
+          const names = ["js-yaml","nanoid","source-map-js","seroval"];
+          const old=JSON.parse(execFileSync("git",["show","HEAD:package-lock.json"],{encoding:"utf8"})).packages;
+          const next=JSON.parse(readFileSync("package-lock.json","utf8")).packages;
+          for(const k of new Set([...Object.keys(old),...Object.keys(next)])) {
+            if(old[k]?.version!==next[k]?.version) console.log("version delta",k,old[k]?.version??"-","=>",next[k]?.version??"-");
+            if(names.some(n=>k.endsWith("/"+n))) console.log("resolved",k,JSON.stringify(next[k]));
+          }
+          const bun=readFileSync("bun.lock","utf8");
+          for(const name of names) {
+            const line=bun.split("\n").find(l=>l.trimStart().startsWith('"'+name+'": ['));
+            assert.ok(line,name+" missing from Bun lock");
+            console.log("bun resolution",line.trim());
+          }
+          NODE
+          npm audit --json > audit-candidate.json || true
+          npm audit --omit=dev --json > audit-production.json || true
+          node --input-type=module <<'NODE'
+          import { readFileSync } from "node:fs";
+          for (const file of ["audit-candidate.json","audit-production.json"]) {
+            const a=JSON.parse(readFileSync(file,"utf8"));
+            if(a.error||!a.metadata?.vulnerabilities) throw new Error("Audit unavailable");
+            console.log(file,JSON.stringify(a.metadata.vulnerabilities));
+            for (const name of ["js-yaml","nanoid","source-map-js","seroval","cross-spawn","shell-quote"]) {
+              if(a.vulnerabilities?.[name]) throw new Error("Finding remains: "+name);
+            }
+          }
+          NODE
