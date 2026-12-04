@@ -6,7 +6,7 @@ import { isAbsolute, join, resolve, sep } from "node:path";
 
 const MAX_ROWS = 4096;
 const MAX_PAGES = 4096;
-const KEY = /^(?:probe:global|public:global|preview:login:global|preview:(?:search|autocomplete):global|public:(?:places|quote):[a-f0-9]{64}|preview:(?:search|autocomplete):[a-f0-9]{64})$/;
+const KEY = /^(?:public:global|preview:login:global|preview:(?:search|autocomplete):global|public:(?:places|quote):[a-f0-9]{64}|preview:(?:search|autocomplete):[a-f0-9]{64})$/;
 
 export function validatePrivateBudgetDir(directory) {
   if (typeof directory !== "string" || !isAbsolute(directory)) throw new Error("Private absolute directory required");
@@ -41,6 +41,8 @@ export function openBudgetStore(directory) {
     const pages = db.prepare("PRAGMA max_page_count = 4096").get();
     if (Number(pages?.max_page_count) > MAX_PAGES) throw new Error("Database size limit exceeded");
     db.exec("CREATE TABLE IF NOT EXISTS budgets (key TEXT PRIMARY KEY, count INTEGER NOT NULL CHECK(count >= 0), until INTEGER NOT NULL) STRICT; CREATE INDEX IF NOT EXISTS budgets_expiry ON budgets(until)");
+    // Remove only the retired synthetic counter, never real quotas.
+    db.prepare("DELETE FROM budgets WHERE key = ?").run("probe:global");
   } catch (error) {
     db.close();
     throw error;

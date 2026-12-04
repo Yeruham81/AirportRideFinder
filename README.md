@@ -287,3 +287,16 @@ following cleanup. Existing supplier gates remain closed. Built-server smoke
 checks exercise authentication, concurrent requests, persistence across
 restarts, and unavailable storage. External WAF/edge settings and production
 hostname verification remain separate steps.
+
+### Stage 3c.4b — Hostinger runtime validation and retirement
+
+The operator confirmed the deployed probe allowed exactly three requests,
+denied subsequent requests with HTTP 429, generated client keys, preserved
+quotas across app restart, and reset after expiry. Both temporary HTTP probes
+are now permanently retired (404 even with stale tokens). Remove
+ARF_BUDGET_PROBE_TOKEN and ARF_IP_DIAGNOSTIC_TOKEN from hPanel; retain the
+private database directory and client identity secret. The synthetic row is
+removed on the next database open; real counters remain intact. The permanent
+CI store/runtime tests retain concurrency, restart, expiry and failure checks,
+and built-server checks verify retired endpoints and provider isolation.
+Edge/WAF coverage and final production hostname checks remain deployment gates.

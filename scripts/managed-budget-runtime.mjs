@@ -19,10 +19,6 @@ export function createManagedBudgetBridge(directory, secret) {
   };
   const consume = (rules, now) => reserve(rules, now) === "allowed";
   return Object.freeze({
-    // Fixed isolated synthetic bucket; cannot change supplier quotas.
-    probe(now) {
-      return reserve([{ key: "probe:global", max: 3, cost: 1, windowMs: 300000 }], now);
-    },
     publicBudget(client, action, now) {
       return consume(publicBudgetRules(client, action), now);
     },

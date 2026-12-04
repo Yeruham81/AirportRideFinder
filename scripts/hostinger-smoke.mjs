@@ -4,9 +4,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:net";
-import { access, mkdtemp, chmod, rm, realpath } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { access } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 
 const entry = "hostinger-start.js";
@@ -154,6 +152,7 @@ await withServer({
   // Prove the launcher overrides a misconfigured runtime marker.
   ARF_MANAGED_NODE: "false",
   ARF_IP_DIAGNOSTIC_TOKEN: "a".repeat(64),
+  ARF_BUDGET_PROBE_TOKEN: "b".repeat(64),
   PUBLIC_TRANSFER_SEARCH_ENABLED: "true",
   TRANSFERISE_PUBLIC_ENABLED: "false",
   ALPS2ALPS_PUBLIC_ENABLED: "true",
@@ -180,52 +179,13 @@ await withServer({
   assert.equal(retired.status, 404, "diagnostic remains retired even with stale token");
   assert.match(retired.headers.get("cache-control") ?? "", /no-store/);
   assert.equal(await retired.text(), "Not found");
+  for (const method of ["GET", "POST"]) {
+    const probe = await fetch(base + "/__arf-budget-probe", { method, headers: { authorization: "Bearer " + "b".repeat(64) } });
+    assert.equal(probe.status, 404, "budget probe retired even with stale token");
+    assert.match(probe.headers.get("cache-control") ?? "", /no-store/);
+    assert.match(probe.headers.get("x-robots-tag") ?? "", /noindex/);
+    assert.equal(await probe.text(), "Not found");
+  }
 }, "require");
 
 console.log("Hostinger Node SSR smoke checks passed (direct and require startup).");
-
-const probeDir = await mkdtemp(join(await realpath(tmpdir()), "arf-probe-"));
-await chmod(probeDir, 0o700);
-const probeToken = "b".repeat(64);
-const probeEnv = {
-  ARF_BUDGET_DIRECTORY: probeDir,
-  ARF_CLIENT_ID_SECRET: "c".repeat(64),
-  ARF_BUDGET_PROBE_TOKEN: probeToken,
-};
-const probeUrl = base + "/__arf-budget-probe";
-const auth = { authorization: "Bearer " + probeToken };
-async function probe() {
-  const res = await fetch(probeUrl, { method: "POST", headers: auth, signal: AbortSignal.timeout(5000) });
-  assert.match(res.headers.get("cache-control") ?? "", /no-store/);
-  assert.match(res.headers.get("x-robots-tag") ?? "", /noindex/);
-  const report = await res.json();
-  assert.deepEqual(Object.keys(report).sort(), ["budget", "clientKeyReady"]);
-  // Local CI isn't the approved Hostinger staging hostname.
-  assert.equal(report.clientKeyReady, false);
-  return { status: res.status, budget: report.budget };
-}
-try {
-  await withServer(probeEnv, async () => {
-    for (const opts of [
-      { method: "GET", headers: auth },
-      { method: "POST" },
-      { method: "POST", headers: { authorization: "Bearer " + "d".repeat(64) } },
-    ]) {
-      const denied = await fetch(probeUrl, opts);
-      assert.equal(denied.status, 404);
-      await denied.text();
-    }
-    const results = await Promise.all(Array.from({ length: 8 }, () => probe()));
-    assert.equal(results.filter(r => r.status === 200 && r.budget === "allowed").length, 3);
-    assert.equal(results.filter(r => r.status === 429 && r.budget === "limited").length, 5);
-    console.log("PASS built server: authenticated concurrent requests respect fixed synthetic quota");
-  }, "require");
-  await withServer(probeEnv, async () => {
-    assert.deepEqual(await probe(), { status: 429, budget: "limited" });
-    console.log("PASS built server: quota survives a new server process");
-  });
-  await withServer({ ...probeEnv, ARF_BUDGET_DIRECTORY: join(probeDir, "nonexistent") }, async () => {
-    assert.deepEqual(await probe(), { status: 503, budget: "unavailable" });
-    console.log("PASS built server: missing storage fails closed");
-  });
-} finally { await rm(probeDir, { recursive: true, force: true }); }

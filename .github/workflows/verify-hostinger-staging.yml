@@ -78,5 +78,8 @@ jobs:
           });
           await verify("sitemap",async()=>{assert.match((await get("/sitemap.xml")).html,/<loc>https:\/\/www\.airportridefinder\.com\/<\/loc>/);});
           await verify("404",async()=>{assert.match((await get("/hostinger-smoke-nonexistent",404)).html,/Page not found/);});
+          for (const path of ["/__arf-ip-diagnostic", "/__arf-budget-probe"]) {
+            await verify(path+" retired", async()=>{const {res,html}=await get(path,404); assert.equal(html,"Not found"); assert.match(res.headers.get("cache-control")??"",/no-store/i);});
+          }
           assert.equal(problems.length,0,problems.join(", "));
           NODE

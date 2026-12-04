@@ -3,7 +3,6 @@ import "./lib/error-capture";
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { isManagedHosting } from "./search/managed-hosting-policy.server";
-import { BUDGET_PROBE_PATH, managedBudgetProbe } from "./search/managed-budget-probe.server";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -65,11 +64,9 @@ function managedResponse(response: Response): Response {
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
-      if (new URL(request.url).pathname === BUDGET_PROBE_PATH) {
-        return managedResponse(await managedBudgetProbe(request));
-      }
-      // The former diagnostic is permanently retired, even with old secrets.
-      if (new URL(request.url).pathname === "/__arf-ip-diagnostic") {
+      // Both diagnostics are permanently retired, even with old secrets.
+      const pathname = new URL(request.url).pathname;
+      if (pathname === "/__arf-ip-diagnostic" || pathname === "/__arf-budget-probe") {
         return managedResponse(new Response("Not found", {
           status: 404, headers: { "Cache-Control": "no-store, private", "X-Robots-Tag": "noindex, nofollow" },
         }));

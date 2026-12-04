@@ -1,5 +1,4 @@
 type Bridge = {
-  probe(now: number): "allowed" | "limited" | "unavailable";
   publicBudget(client: string, action: "places" | "quote", now: number): boolean;
   previewBudget(action: "login" | "search" | "autocomplete", session: string | undefined, now: number): boolean;
 };
@@ -18,9 +17,3 @@ export function consumeManagedPreviewBudget(action: "login" | "search" | "autoco
   catch { return false; }
 }
 
-export function probeManagedBudget(now: number): "allowed" | "limited" | "unavailable" {
-  try {
-    const result = bridge()?.probe(now);
-    return result === "allowed" || result === "limited" ? result : "unavailable";
-  } catch { return "unavailable"; }
-}
