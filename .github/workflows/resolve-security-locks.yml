@@ -53,6 +53,30 @@ jobs:
         run: |
           npm install --package-lock-only --ignore-scripts --no-audit --no-fund
           node --input-type=module <<'NODE'
+          import assert from "node:assert/strict";
+          import { readFileSync, writeFileSync } from "node:fs";
+          import { execFileSync } from "node:child_process";
+          const baseline=JSON.parse(execFileSync("git",["show","HEAD:package-lock.json"],{encoding:"utf8"}));
+          const next=JSON.parse(readFileSync("package-lock.json","utf8"));
+          const prefix="node_modules/@typescript-eslint/typescript-estree/node_modules/";
+          const retained=baseline.packages[prefix+"minimatch/node_modules/brace-expansion"];
+          const minimatch=next.packages[prefix+"minimatch"];
+          const key=prefix+"brace-expansion";
+          const resolved=next.packages[key];
+          // Keep the exact previously tested patch; npm relocated this package.
+          assert.equal(retained.version,"5.0.12");
+          assert.equal(minimatch.version,"11.0.10");
+          assert.equal(minimatch.dependencies["brace-expansion"],"^5.0.12");
+          assert.equal(resolved.version,"5.1.2");
+          assert.equal(resolved.dev,true);
+          assert.deepEqual(resolved.dependencies,retained.dependencies);
+          assert.equal(next.packages[prefix+"balanced-match"].version,"4.0.4");
+          next.packages[key]=retained;
+          assert.equal(next.packages["node_modules/brace-expansion"].version,"1.1.21");
+          writeFileSync("package-lock.json",JSON.stringify(next,null,2)+"\n");
+          console.log("Aligned npm brace-expansion",key,retained.version);
+          NODE
+          node --input-type=module <<'NODE'
           import { readFileSync } from "node:fs";
           import { execFileSync } from "node:child_process";
           const old=JSON.parse(execFileSync("git",["show","HEAD:package-lock.json"],{encoding:"utf8"})).packages;
@@ -105,8 +129,7 @@ jobs:
           const tsRequire=createRequire(root.resolve("@typescript-eslint/typescript-estree/package.json"));
           const mm=JSON.parse(readFileSync(tsRequire.resolve("minimatch/package.json"),"utf8")).version;
           console.log("PASS resolved minimatch",mm);
-          const [major,minor,patch]=mm.split(".").map(Number);
-          assert.ok(major>11||(major===11&&(minor>0||patch>=8)),"minimatch must be patched");
+          assert.equal(mm,"11.0.10","Both installers must use the tested minimatch release");
           NODE
       - name: Compare ESLint diagnostics with baseline
         run: |
