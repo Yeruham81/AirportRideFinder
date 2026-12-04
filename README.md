@@ -731,3 +731,14 @@ SSL and HTTPS redirect active, and CDN enabled with operator approval.
 Adapt locked-production verification to the final apex and www only, reusing
 strict staging CSP checks, bounded nonexistent-RPC body checks, cache and
 private-path checks. No provider activation, HSTS, DNS or application changes.
+
+Production locked verification #1 (47449447969) passed on both final hosts.
+IONOS nameservers authoritative; IPv4 only observed; HTTPS redirects work.
+No HSTS or CDN cache marker observed, despite CDN enabled in hPanel. Host
+robots override remains pending. Add exact-apex managed GET/HEAD navigation
+redirect (308), preserve path/query on fixed HTTPS www origin, leave RPC and
+retired diagnostics unchanged. Nitro static assets may bypass SSR; verify
+edge-wide canonical behavior separately if needed. No HSTS until live CDN
+and rollback compatibility verified; no production IP trust, supplier or
+SEO release changes. External verifier now requires canonical redirect and
+logs non-sensitive edge observations.

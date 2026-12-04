@@ -129,6 +129,15 @@ await withServer({}, async () => {
     assert.equal(denied.status,404);
     assert.equal(await denied.text(),"Not found");
   }
+  // Actual built-server navigation with the apex Host; no external traffic.
+  for (const method of ["GET", "HEAD"]) {
+    const redirect = await fetch(base + "/search?test=1", {method,headers:{host:"airportridefinder.com"},redirect:"manual"});
+    assert.equal(redirect.status,308,"managed apex canonical redirect");
+    assert.equal(redirect.headers.get("location"),"https://www.airportridefinder.com/search?test=1");
+    assert.match(redirect.headers.get("cache-control")??"",/no-store/);
+    assert.match(redirect.headers.get("x-robots-tag")??"",/noindex/);
+    await redirect.text();
+  }
   const home = await check("/");
   assert.match(home, /Compare Airport Transfer Prices Worldwide/);
   assert.match(home, /content="noindex, nofollow"/i);

@@ -76,7 +76,9 @@ jobs:
               assert.ok(!/\b(?:hit|stale)\b/i.test(r.headers.get(h)??""),h);
             }
             const age=r.headers.get("age");assert.ok(age===null||Number(age)===0);
-            console.log("EDGE",JSON.stringify({cache:r.headers.get("x-hcdn-cache-status"),hsts:r.headers.get("strict-transport-security")}));
+            console.log("EDGE",JSON.stringify({cache:r.headers.get("x-hcdn-cache-status"),hsts:r.headers.get("strict-transport-security"),server:r.headers.get("server"),cdnRequestIdPresent:!!r.headers.get("x-hcdn-request-id")}));
+            if(!r.headers.get("x-hcdn-cache-status")&&!r.headers.get("x-hcdn-request-id"))
+              console.log("PENDING: response lacks observed Hostinger CDN markers; confirm live CDN routing separately");
           }
           // Require a direct response from the intended canonical hostname.
           const home=await get(base+"/");assert.equal(home.status,200);locked(home);
@@ -85,16 +87,12 @@ jobs:
           assert.match(html,/Live search is being prepared/);
           assert.match(html,/content="noindex, nofollow"/i);
           assert.ok(html.includes('href="https://www.airportridefinder.com/"'));
-          // Apex may serve the same locked app before the canonical redirect
-          // is configured. Record this as pending, not production-ready.
-          const a=await get(apex+"/");
-          if([301,302,307,308].includes(a.status)){
-            assert.equal(new URL(a.headers.get("location"),apex).href,base+"/");
+          // Canonical navigation must redirect permanently, preserving path and query.
+          for(const path of ["/","/search?canonical-check=1"]){
+            const a=await get(apex+path);
+            assert.ok([301,308].includes(a.status),"permanent apex redirect required");
+            assert.equal(new URL(a.headers.get("location"),apex).href,base+path);
             await a.body?.cancel();
-          }else{
-            assert.equal(a.status,200);locked(a);
-            assert.match(await a.text(),/Live search is being prepared/);
-            console.log("PENDING: canonical apex redirect");
           }
           for(const origin of [base,apex]){
             const r=await get(origin.replace("https:","http:")+"/");

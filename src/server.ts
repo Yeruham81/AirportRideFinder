@@ -3,6 +3,7 @@ import "./lib/error-capture";
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { isManagedHosting } from "./search/managed-hosting-policy.server";
+import { managedCanonicalLocation } from "./lib/managed-canonical";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -156,6 +157,11 @@ export default {
       if (isManagedHosting() && (pathname === "/_serverFn" || pathname.startsWith("/_serverFn/"))) {
         const rejection = await checkManagedRpcBody(request);
         if (rejection) return managedResponse(rejection);
+      }
+      // Retired routes and RPC guards above take precedence over navigation.
+      const canonical = managedCanonicalLocation(request, isManagedHosting());
+      if (canonical) {
+        return managedResponse(new Response(null, { status: 308, headers: { Location: canonical } }));
       }
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
