@@ -113,7 +113,7 @@ bun run start
 
 Use Node.js 24 as the runtime and Bun as the package manager if available in
 hPanel. Build command: `bun run build:hostinger`. Nitro initially builds `.output`, then the Hostinger build moves the complete
-output to `hostinger-dist/`. Use the tracked root entry `server.js` and leave
+output to `hostinger-dist/`. Use the tracked root entry `hostinger-start.js` and leave
 hPanel Output directory empty (None), so it deploys the application root. The runtime must honor the assigned
 PORT; do not use Vite preview for production. Keep the existing Bun lockfile.
 The GitHub Actions Node job builds the app and exercises SSR, CSS, routes,
@@ -151,7 +151,7 @@ If hPanel previously reported `Output directory: none` and
 `ERROR: Entry file not found` with `server/index.mjs`, deploy the root
 application instead: Framework Other, npm, Node.js 24, build
 `npm run build:hostinger`, Output directory None (empty), Entry file
-`server.js`. The tracked launcher imports the relocated Nitro server;
+`hostinger-start.js`. The tracked launcher imports the relocated Nitro server;
 the public assets remain adjacent to its server directory. Do not
 select `hostinger-dist/public` as the output or serve source files directly.
 The smoke test runs this same launcher and checks SSR and static assets.

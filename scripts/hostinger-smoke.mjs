@@ -7,7 +7,7 @@ import { createServer } from "node:net";
 import { access } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 
-const entry = "server.js";
+const entry = "hostinger-start.js";
 await access(entry);
 await access("hostinger-dist/server/index.mjs");
 await access("hostinger-dist/public/");

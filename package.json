@@ -13,7 +13,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "build:hostinger": "NITRO_PRESET=node-server vite build && node scripts/prepare-hostinger-output.mjs",
-    "start": "node server.js",
+    "start": "node hostinger-start.js",
     "test:hostinger": "node scripts/hostinger-smoke.mjs"
   },
   "overrides": {

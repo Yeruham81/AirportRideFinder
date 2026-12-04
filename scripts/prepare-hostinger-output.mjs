@@ -9,5 +9,5 @@ await access(new URL("public/", source));
 await rm(target, { recursive: true, force: true });
 await rename(source, target);
 await access(new URL("server/index.mjs", target));
-await access(new URL("../server.js", import.meta.url));
-console.log("Hostinger output ready: hostinger-dist/; entry: server.js");
+await access(new URL("../hostinger-start.js", import.meta.url));
+console.log("Hostinger output ready: hostinger-dist/; entry: hostinger-start.js");
