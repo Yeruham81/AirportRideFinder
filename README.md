@@ -447,3 +447,20 @@ and zero-advisory npm audits. The permanent update changes only the existing
 cross-spawn override, its package records/integrity in both locks, and the
 version assertion; retain other locked versions and omit unrelated resolver
 churn. Remove candidate workflow; final regular CI must verify exact locks.
+
+Stage 4d.2 runtime verification: three live EUR prices (247, 251.75, 294.50),
+winter basket 0 normal suitcases / 2 combined bags, three verified vehicle
+links, verified quote link and 5% partner discount for Geneva -> Chamonix,
+2026-12-25 14:00, two passengers and two suitcases. Retire the public probe.
+Browser CORS remains unverified in this runtime check.
+
+### Stage 4d.3 — controlled Alps B2B sandbox verification
+Only POST /__arf-quote-check/alps-sandbox is active; same independent bearer,
+verified staging loopback/HTTPS guard, all ten flags off, durable budget.
+The existing sandbox transport gets a token, vehicle catalog and creates one
+SANDBOX transfer request with priced selections (not a booking or payment).
+The explicit per-call sandbox enable option is local and never changes the
+process environment or public/preview activation gates. Fixed Geneva ->
+Chamonix, two adults, one-way, 21 days ahead 14:00 local. Report safe numeric
+price/count information and matching pickup-time count, no provider IDs,
+credentials, tokens, URLs or booking links. No retries; mocked CI only.

@@ -3,7 +3,7 @@ import "./lib/error-capture";
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { isManagedHosting } from "./search/managed-hosting-policy.server";
-import { alpsPublicQuoteCheck, ALPS_PUBLIC_CHECK } from "./search/alps-public-quote-check.server";
+import { alpsSandboxQuoteCheck, ALPS_SANDBOX_CHECK } from "./search/alps-sandbox-quote-check.server";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -70,12 +70,13 @@ export default {
       if (pathname === "/__arf-ip-diagnostic" || pathname === "/__arf-budget-probe" ||
           pathname === "/__arf-supplier-readiness" ||
           pathname === "/__arf-quote-check/transferise-sandbox" ||
-          pathname === "/__arf-quote-check/transferise-production") {
+          pathname === "/__arf-quote-check/transferise-production" ||
+          pathname === "/__arf-quote-check/alps-public") {
         return managedResponse(new Response("Not found", {
           status: 404, headers: { "Cache-Control": "no-store, private", "X-Robots-Tag": "noindex, nofollow" },
         }));
       }
-      if (pathname === ALPS_PUBLIC_CHECK) return managedResponse(await alpsPublicQuoteCheck(request));
+      if (pathname === ALPS_SANDBOX_CHECK) return managedResponse(await alpsSandboxQuoteCheck(request));
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
       return managedResponse(await normalizeCatastrophicSsrResponse(response));
