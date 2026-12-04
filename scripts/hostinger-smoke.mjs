@@ -31,6 +31,7 @@ delete env.ARF_CLIENT_ID_SECRET;
 delete env.ARF_BUDGET_DIRECTORY;
 delete env.ARF_BUDGET_PROBE_TOKEN;
 delete env.ARF_SUPPLIER_DIAGNOSTIC_TOKEN;
+delete env.ARF_QUOTE_CHECK_TOKEN;
 Object.assign(env, {
   NODE_ENV: "production",
   HOST: "127.0.0.1",
@@ -117,6 +118,12 @@ await withServer({}, async () => {
   const diagnostic = await fetch(base + "/__arf-supplier-readiness", { method: "POST" });
   assert.equal(diagnostic.status, 404);
   assert.equal(await diagnostic.text(), "Not found");
+  for (const path of ["/__arf-quote-check/transferise-sandbox", "/__arf-quote-check/transferise-production"]) {
+    assert.equal(await check(path, 404), "Not found");
+    const denied = await fetch(base + path, {method:"POST", headers:{authorization:"Bearer "+"a".repeat(64),"x-forwarded-proto":"https"}});
+    assert.equal(denied.status,404);
+    assert.equal(await denied.text(),"Not found");
+  }
   const home = await check("/");
   assert.match(home, /Compare Airport Transfer Prices Worldwide/);
   assert.match(home, /content="noindex, nofollow"/i);

@@ -407,3 +407,18 @@ The temporary readiness implementation and rejection logging are now removed;
 the retired path returns 404 even with stale credentials. Delete
 ARF_SUPPLIER_DIAGNOSTIC_TOKEN from hPanel and redeploy after CI succeeds.
 Provider activation gates are unchanged. Revalidate proxy trust if ingress changes.
+
+### Stage 4d.1 — controlled Transferise quote checks
+
+Separate authenticated POST paths /__arf-quote-check/transferise-sandbox and
+/__arf-quote-check/transferise-production on managed staging only. Require the
+native loopback peer, verified staging host and HTTPS transport (exact forwarded
+protocol for internal HTTP), independent 64-hex bearer token, all ten flags off,
+matching provider key and durable global five-per-five-minute preview budget.
+Fixed Antalya Airport -> Rixos Downtown route, two passengers, EUR, 14:00 local,
+21 days ahead. The existing selected-quote clients revalidate IDs against live
+places responses before quoting, and only allow GET places/quote. Production
+requires explicit test=false. Return offer count, prices in minor units and
+verified-link boolean, not URLs, raw data or credentials. No public/preview
+activation, bookings, payments, redirects or automatic retries. CI uses mocked
+network only. Retire these paths and remove temporary token after validation.

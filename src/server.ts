@@ -3,6 +3,7 @@ import "./lib/error-capture";
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { isManagedHosting } from "./search/managed-hosting-policy.server";
+import { transferiseQuoteCheck, TRANSFERISE_SANDBOX_CHECK, TRANSFERISE_PRODUCTION_CHECK } from "./search/transferise-quote-check.server";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -72,6 +73,8 @@ export default {
           status: 404, headers: { "Cache-Control": "no-store, private", "X-Robots-Tag": "noindex, nofollow" },
         }));
       }
+      if (pathname === TRANSFERISE_SANDBOX_CHECK || pathname === TRANSFERISE_PRODUCTION_CHECK)
+        return managedResponse(await transferiseQuoteCheck(request));
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
       return managedResponse(await normalizeCatastrophicSsrResponse(response));
