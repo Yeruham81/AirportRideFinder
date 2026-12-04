@@ -125,3 +125,21 @@ merge or publish to Lovable as part of stage 1. Before activating providers,
 verify proxy IP trust, shared rate limits, private-route and RPC access controls,
 cache isolation, outbound IP/allowlisting and approved origins on the new host.
 Do not place secrets in `VITE_*` or commit real environment files.
+
+### Hostinger hPanel without Bun
+
+Choose Other / npm / Node.js 24 in hPanel. The npm v3 lockfile is derived
+from the existing Bun lock (same package versions, integrity hashes and
+nested dependency layout); retain both locks and review their alignment
+whenever dependencies change. CI verifies npm separately from Bun.
+
+```sh
+npm ci --include=dev
+npm run build:hostinger
+npm run test:hostinger
+npm start
+```
+
+Use `NPM_CONFIG_INCLUDE=dev` during installation/build if the host sets
+`NODE_ENV=production`; Vite and Nitro are build-time dev dependencies.
+Do not omit optional platform packages, which include native build bindings.
