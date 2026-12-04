@@ -11,7 +11,10 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "build:hostinger": "NITRO_PRESET=node-server vite build",
+    "start": "node .output/server/index.mjs",
+    "test:hostinger": "node scripts/hostinger-smoke.mjs"
   },
   "overrides": {
     "rolldown": "1.2.1"

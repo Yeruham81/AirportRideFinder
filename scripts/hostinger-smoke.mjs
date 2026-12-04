@@ -1,0 +1,116 @@
+// Exercise the built Node runtime, not Vite's dev/preview server.
+// No provider traffic, no real API credentials, and no external browser.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { createServer } from "node:net";
+import { access } from "node:fs/promises";
+import { setTimeout as sleep } from "node:timers/promises";
+
+const entry = ".output/server/index.mjs";
+await access(entry);
+
+const socket = createServer();
+socket.listen(0, "127.0.0.1");
+await once(socket, "listening");
+const port = socket.address().port;
+await new Promise((resolve, reject) => socket.close((error) => error ? reject(error) : resolve()));
+const base = "http://127.0.0.1:" + port;
+
+const env = { ...process.env };
+for (const key of Object.keys(env)) {
+  if (/^(PUBLIC_TRANSFER_SEARCH_|TRANSFERISE_|GETTRANSFER_|INTUI_|ALPS2ALPS_)/.test(key)) {
+    delete env[key];
+  }
+}
+Object.assign(env, {
+  NODE_ENV: "production",
+  HOST: "127.0.0.1",
+  NITRO_HOST: "127.0.0.1",
+  PORT: String(port),
+  NITRO_PORT: String(port),
+  PUBLIC_TRANSFER_SEARCH_ENABLED: "false",
+});
+
+async function check(path, status = 200) {
+  const res = await fetch(base + path, { redirect: "manual", signal: AbortSignal.timeout(5000) });
+  assert.equal(res.status, status, path + " HTTP status");
+  return res.text();
+}
+
+async function withServer(extra, verify) {
+  const child = spawn(process.execPath, [entry], {
+    env: { ...env, ...extra },
+    stdio: "inherit",
+  });
+  let spawnError;
+  child.on("error", (err) => { spawnError = err; });
+  try {
+    let ready = false;
+    for (let i = 0; i < 80; i++) {
+      if (spawnError) throw spawnError;
+      assert.equal(child.exitCode, null, "server exited during startup");
+      try {
+        const res = await fetch(base + "/", { signal: AbortSignal.timeout(1000) });
+        await res.arrayBuffer();
+        ready = true;
+        break;
+      } catch {
+        await sleep(250);
+      }
+    }
+    assert.ok(ready, "Node server failed to become ready");
+    await verify();
+  } finally {
+    if (child.exitCode === null && child.signalCode === null && !spawnError) {
+      const exit = once(child, "exit");
+      child.kill("SIGTERM");
+      const stopped = await Promise.race([exit.then(() => true), sleep(3000).then(() => false)]);
+      if (!stopped) {
+        child.kill("SIGKILL");
+        await exit;
+      }
+    }
+  }
+}
+
+await withServer({}, async () => {
+  const home = await check("/");
+  assert.match(home, /Compare Airport Transfer Prices Worldwide/);
+  assert.match(home, /content="noindex, nofollow"/i);
+  assert.match(home, /https:\/\/www\.airportridefinder\.com\//);
+  const css = [...home.matchAll(/href="([^"]+\.css(?:\?[^"]*)?)"/g)]
+    .map((m) => m[1]).find((url) => url.startsWith("/") && !url.startsWith("//"));
+  assert.ok(css, "SSR must reference a local stylesheet");
+  const style = await fetch(base + css, { signal: AbortSignal.timeout(5000) });
+  assert.equal(style.status, 200);
+  assert.match(style.headers.get("content-type") ?? "", /text\/css/);
+  assert.ok((await style.text()).length > 100);
+  const search = await check("/search");
+  assert.match(search, /Find your airport transfer/);
+  assert.match(search, /content="noindex, follow"/i);
+  for (const path of [
+    "/alps-preview", "/gettransfer-preview", "/gettransfer-production-preview",
+    "/intui-preview", "/transferise-preview", "/transferise-production-preview",
+  ]) {
+    const html = await check(path);
+    assert.match(html, /content="noindex, nofollow"/i, path);
+  }
+  assert.match(await check("/gettransfer-preview"), /GetTransfer private preview is disabled/);
+  assert.match(await check("/robots.txt"), /Disallow: \/_serverFn/);
+  assert.match(await check("/sitemap.xml"), /<loc>https:\/\/www\.airportridefinder\.com\/<\/loc>/);
+  assert.match(await check("/hostinger-smoke-nonexistent", 404), /Page not found/);
+});
+
+// Runtime flags must be read by the running server, not frozen into the build.
+// The HTTP-only check does not execute browser JavaScript or contact Alps.
+await withServer({
+  PUBLIC_TRANSFER_SEARCH_ENABLED: "true",
+  TRANSFERISE_PUBLIC_ENABLED: "false",
+  ALPS2ALPS_PUBLIC_ENABLED: "true",
+}, async () => {
+  const home = await check("/");
+  assert.match(home, /content="index, follow"/i);
+});
+
+console.log("Hostinger Node SSR smoke checks passed.");

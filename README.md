@@ -98,3 +98,30 @@ bunx tsc --noEmit --project tsconfig.json
 ```
 
 Existing preview documentation remains under `src/providers/`.
+
+## Hostinger migration — stage 1 (no deployment)
+
+The ordinary `bun run build` remains the Lovable/Cloudflare build. The explicit
+Node target keeps the same app, server entry, routes and locked dependencies:
+
+```sh
+bun install --frozen-lockfile
+bun run build:hostinger
+bun run test:hostinger
+bun run start
+```
+
+Use Node.js 24 as the runtime and Bun as the package manager if available in
+hPanel. Build command: `bun run build:hostinger`. Nitro output: `.output`;
+entry file: `.output/server/index.mjs`. The runtime must honor the assigned
+PORT; do not use Vite preview for production. Keep the existing Bun lockfile.
+The GitHub Actions Node job builds the app and exercises SSR, CSS, routes,
+robots/sitemap, disabled previews, 404 and runtime flag changes using HTTP
+only. It has no provider keys and performs no real supplier calls.
+
+Stage 2 uses a temporary Hostinger address and all provider/preview enable
+flags OFF. Do not add live credentials, enable public search, change DNS,
+merge or publish to Lovable as part of stage 1. Before activating providers,
+verify proxy IP trust, shared rate limits, private-route and RPC access controls,
+cache isolation, outbound IP/allowlisting and approved origins on the new host.
+Do not place secrets in `VITE_*` or commit real environment files.
