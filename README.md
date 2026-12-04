@@ -577,3 +577,24 @@ available LCP observations. Fixed two-second post-load window; timings are
 informational, not Lighthouse score, INP, field CWV, or deployed Hostinger
 performance. Require valid navigation and FCP measurements but no flaky speed
 thresholds. No app source, lockfile, provider or deployment changes.
+
+Stage 5c baseline (run 47437547875): all six CI jobs passed. Desktop LCP
+homepage/search 96/76ms; throttled mobile 2588/2320ms, FCP 2308/2320ms,
+load 3793/3659ms, CLS zero and no observed long tasks. Local encoded JS
+460064/547948 bytes, CSS 99855 each, hero JPEG 130279 bytes. Local build
+served without compression in these observations. Do not extrapolate to
+Hostinger or enabled-result performance; deployed compression, fonts, real
+network and live providers remain separate. Defer optimization until measured.
+
+### Stage 5d — one-shot Alps browser CORS
+Dedicated opt-in PR label verify-alps-browser-cors, never a regular CI job.
+Build only the current public Alps client in memory; execute it through
+Chromium on the genuine disabled staging HTTPS origin with ordinary CORS.
+Bound supplier traffic to one catalog, one Geneva location search and at most
+two fixed Geneva-Chamonix quote GETs (season discovery, explicit two-bag
+basket), no credentials, redirects, retries, checkout or public activation.
+Return sanitized status/count/price/link-validation summaries and browser
+network/CORS categories; never supplier URLs or raw responses. The runner
+IP is a single browser access observation, not visitor-wide reliability,
+supplier usage-policy verification or actual affiliate conversion. The final
+production origin must be checked separately. No change to deployed source.

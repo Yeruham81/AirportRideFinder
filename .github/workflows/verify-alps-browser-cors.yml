@@ -1,0 +1,23 @@
+name: Verify Alps browser CORS (one-shot)
+on:
+  pull_request:
+    types: [labeled]
+    branches: [main]
+jobs:
+  alps-browser-cors:
+    if: github.event.label.name == 'verify-alps-browser-cors' && github.head_ref == 'migration/hostinger-stage-1' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install locked tooling
+        run: npm ci --include=dev --no-audit --no-fund
+      - name: Check browser CORS with at most four read-only supplier GETs
+        run: node scripts/test-alps-browser-cors.mjs
+      - name: Confirm locks unchanged
+        run: git diff --exit-code -- bun.lock package-lock.json
