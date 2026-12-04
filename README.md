@@ -209,3 +209,20 @@ files in the deployed root. CI exercises direct CLI startup and CommonJS
 require() startup against the same built server, including security headers
 and fail-closed provider flags. The require test models the observed loader
 contract, not the full LiteSpeed process manager; verify on hPanel after deploy.
+
+### Stage 3b — temporary ingress diagnostic
+
+On the managed runtime only, POST /__arf-ip-diagnostic returns 404 by default.
+To temporarily enable it, set a fresh random 64-character lowercase hex
+ARF_IP_DIAGNOSTIC_TOKEN in hPanel. Send it as an Authorization Bearer header
+and send the independently known public client IP in X-ARF-Expected-IP.
+The result reports positions of matches to that address and documentation-only
+spoof markers 198.51.100.77 and 203.0.113.88, not actual IP addresses or secrets.
+Compare a normal request and a second request with spoofed X-Forwarded-For,
+X-Real-IP, CF-Connecting-IP, True-Client-IP, X-Client-IP and Forwarded.
+Positions are 1-based. Inspect native socket separately from runtime IP
+and every candidate forwarding header. Do not choose a trusted header
+solely because it matches on one connection; repeat across networks and
+confirm ingress rules with the host. Remove the token after the test.
+No provider traffic, changes to provider gates, or logging of actual addresses.
+CI tests authenticated/unauthenticated access and spoof comparisons locally.

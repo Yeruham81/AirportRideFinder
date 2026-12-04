@@ -26,6 +26,7 @@ for (const key of Object.keys(env)) {
     delete env[key];
   }
 }
+delete env.ARF_IP_DIAGNOSTIC_TOKEN;
 Object.assign(env, {
   NODE_ENV: "production",
   HOST: "127.0.0.1",
@@ -102,6 +103,9 @@ async function withServer(extra, verify, mode = "direct") {
 }
 
 await withServer({}, async () => {
+  const hidden = await fetch(base + "/__arf-ip-diagnostic", { method: "POST" });
+  assert.equal(hidden.status, 404, "diagnostic disabled by default");
+  await hidden.text();
   const home = await check("/");
   assert.match(home, /Compare Airport Transfer Prices Worldwide/);
   assert.match(home, /content="noindex, nofollow"/i);
@@ -141,6 +145,7 @@ await withServer({}, async () => {
 await withServer({
   // Prove the launcher overrides a misconfigured runtime marker.
   ARF_MANAGED_NODE: "false",
+  ARF_IP_DIAGNOSTIC_TOKEN: "a".repeat(64),
   PUBLIC_TRANSFER_SEARCH_ENABLED: "true",
   TRANSFERISE_PUBLIC_ENABLED: "false",
   ALPS2ALPS_PUBLIC_ENABLED: "true",
@@ -160,6 +165,38 @@ await withServer({
   for (const path of ["/alps-preview", "/gettransfer-production-preview", "/transferise-preview", "/transferise-production-preview"]) {
     assert.match(await check(path), /disabled/i, path);
   }
+  const diagnosticPath = base + "/__arf-ip-diagnostic";
+  const expected = "127.0.0.1";
+  const headers = {
+    "authorization": "Bearer " + "a".repeat(64),
+    "x-arf-expected-ip": expected,
+    "x-forwarded-for": "198.51.100.77, 203.0.113.88",
+    "x-real-ip": "198.51.100.77",
+    "cf-connecting-ip": "203.0.113.88",
+  };
+  for (const opts of [
+    { method: "POST", headers: { ...headers, authorization: "Bearer " + "b".repeat(64) } },
+    { method: "GET", headers },
+  ]) {
+    const denied = await fetch(diagnosticPath, opts);
+    assert.equal(denied.status, 404);
+    await denied.text();
+  }
+  const valid = await fetch(diagnosticPath, { method: "POST", headers });
+  assert.equal(valid.status, 200, "authenticated diagnostic");
+  assert.match(valid.headers.get("cache-control") ?? "", /no-store/);
+  assert.match(valid.headers.get("x-robots-tag") ?? "", /noindex/);
+  const raw = await valid.text();
+  const report = JSON.parse(raw);
+  assert.deepEqual(report.socket.expectedPositions, [1], "native socket must observe actual connection");
+  assert.deepEqual(report.socket.spoofFirstPositions, []);
+  assert.deepEqual(report.socket.spoofLastPositions, []);
+  assert.deepEqual(report.headers["x-forwarded-for"].spoofFirstPositions, [1]);
+  assert.deepEqual(report.headers["x-forwarded-for"].spoofLastPositions, [2]);
+  for (const secret of [expected, "198.51.100.77", "203.0.113.88", "a".repeat(64)]) {
+    assert.ok(!raw.includes(secret), "diagnostic must not disclose addresses or token");
+  }
+  console.log("Authenticated IP diagnostic and spoof checks passed.");
 }, "require");
 
 console.log("Hostinger Node SSR smoke checks passed (direct and require startup).");
