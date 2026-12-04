@@ -1,0 +1,92 @@
+name: Verify locked Hostinger production domain
+on:
+  pull_request:
+    types: [labeled]
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  locked-production:
+    if: (github.event_name == 'pull_request' && github.event.label.name == 'verify-hostinger-production-locked' && github.head_ref == 'migration/hostinger-stage-1') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/migration/hostinger-stage-1')
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify locked production domain after approved connection (read-only)
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from "node:assert/strict";
+          import { lookup, resolveNs } from "node:dns/promises";
+          import { setDefaultResultOrder } from "node:dns";
+          import { setDefaultAutoSelectFamily } from "node:net";
+          setDefaultResultOrder("ipv4first");
+          setDefaultAutoSelectFamily(false);
+          const base="https://www.airportridefinder.com";
+          const apex="https://airportridefinder.com";
+          const staging="https://sleek-darkslateblue-narwhal-07.hostingersite.com";
+          const flags=[["/alps-preview",/Sandbox preview is disabled/],["/gettransfer-preview",/GetTransfer private preview is disabled/],["/gettransfer-production-preview",/Production preview is off/],["/intui-preview",/This preview is disabled/],["/transferise-preview",/Transferise preview is disabled/],["/transferise-production-preview",/Transferise preview is disabled/]];
+          console.log("Authoritative NS observation",await resolveNs("airportridefinder.com"));
+          for(const host of [base,apex,staging])console.log("DNS families",host,[...new Set((await lookup(new URL(host).hostname,{all:true})).map(x=>x.family))]);
+          async function get(url){
+            const r=await fetch(url,{redirect:"manual",signal:AbortSignal.timeout(12000)});
+            console.log("HTTP",new URL(url).hostname,new URL(url).pathname,r.status);
+            return r;
+          }
+          function locked(r){
+            assert.match(r.headers.get("x-robots-tag")??"",/noindex/i);
+            assert.match(r.headers.get("cache-control")??"",/no-store/i);
+            assert.match(r.headers.get("cache-control")??"",/private/i);
+            assert.equal(r.headers.get("x-content-type-options"),"nosniff");
+            assert.equal(r.headers.get("x-frame-options"),"DENY");
+            const csp=(r.headers.get("content-security-policy")??"").split(",").map(p=>p.split(";").map(s=>s.trim()).filter(Boolean));
+            const expected=["object-src 'none'","base-uri 'self'","frame-ancestors 'none'","form-action 'self'","connect-src 'self' https://booking.alps2alps.com"];
+            assert.ok(csp.some(p=>expected.every(d=>p.includes(d))),"required CSP directives");
+            assert.match(r.headers.get("permissions-policy")??"",/camera=\(\)/);
+            assert.ok(!/\b(?:hit|stale)\b/i.test(r.headers.get("x-hcdn-cache-status")??""));
+            const age=r.headers.get("age");assert.ok(age===null||Number(age)===0);
+            console.log("EDGE",JSON.stringify({cache:r.headers.get("x-hcdn-cache-status"),hsts:r.headers.get("strict-transport-security")}));
+          }
+          // Require a direct response from the intended canonical hostname.
+          const home=await get(base+"/");assert.equal(home.status,200);locked(home);
+          const html=await home.text();
+          assert.match(html,/Compare Airport Transfer Prices Worldwide/);
+          assert.match(html,/Live search is being prepared/);
+          assert.match(html,/content="noindex, nofollow"/i);
+          assert.ok(html.includes('href="https://www.airportridefinder.com/"'));
+          // Apex may serve the same locked app before the canonical redirect
+          // is configured. Record this as pending, not production-ready.
+          const a=await get(apex+"/");
+          if([301,302,307,308].includes(a.status)){
+            assert.equal(new URL(a.headers.get("location"),apex).href,base+"/");
+          }else{
+            assert.equal(a.status,200);locked(a);
+            assert.match(await a.text(),/Live search is being prepared/);
+            console.log("PENDING: canonical apex redirect");
+          }
+          await a.body?.cancel();
+          for(const origin of [base,apex]){
+            const r=await get(origin.replace("https:","http:")+"/");
+            assert.ok([301,302,307,308].includes(r.status),"HTTP must redirect");
+            const dest=new URL(r.headers.get("location"),origin.replace("https:","http:"));
+            assert.ok([base+"/",apex+"/"].includes(dest.href),"unexpected redirect target");
+            await r.body?.cancel();
+          }
+          const s=await get(staging+"/");assert.equal(s.status,200);locked(s);
+          assert.match(await s.text(),/Live search is being prepared/);
+          for(const [path,copy] of flags){
+            const r=await get(base+path);assert.equal(r.status,200);locked(r);
+            const text=await r.text();assert.match(text,copy);assert.match(text,/noindex/i);
+          }
+          const search=await get(base+"/search");assert.equal(search.status,200);locked(search);await search.body?.cancel();
+          const robots=await get(base+"/robots.txt");assert.equal(robots.status,200);
+          const rules=await robots.text();if(!/User-agent: \*\s+Disallow: \/\s*$/i.test(rules))console.log("PENDING: verify host robots override in hPanel");
+          const sitemap=await get(base+"/sitemap.xml");assert.equal(sitemap.status,200);assert.match(await sitemap.text(),/<loc>https:\/\/www\.airportridefinder\.com\/<\/loc>/);
+          for(const path of ["/.env","/.git/config","/hostinger-runtime.js","/private-arf/rate-limits.sqlite"]){
+            const r=await get(base+path);await r.body?.cancel();assert.ok([403,404].includes(r.status),path);
+          }
+          console.log("PASS locked production HTTP observations only. No supplier access authorized. IPv6, origin trust, WAF and release gates require separate verification.");
+          NODE

@@ -716,3 +716,11 @@ application directives semantically and allow only this observed addition,
 with negative self-tests for weakened/missing/unknown/duplicate directives.
 Cache assertions after CSP were not reached and require another run.
 No application, security policy or Hostinger configuration changes.
+
+### Stage 5e.3d / production cutover preparation
+CI 226 and external staging verification 11 passed (runs 47446601681 and
+47446671690). Dynamic HTML responses reported DYNAMIC; HSTS absent; IPv6
+runner connection and final ingress trust unverified. No WAF controls exposed
+by connector. Prepare the locked-first [cutover runbook](docs/hostinger-cutover.md)
+and opt-in production HTTP workflow. Do not apply its label before authorized
+domain connection. No app, SEO, supplier, DNS or hosting settings changes.
