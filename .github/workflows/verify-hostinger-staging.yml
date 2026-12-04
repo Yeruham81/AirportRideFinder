@@ -1,11 +1,13 @@
 name: Verify temporary Hostinger deployment
 on:
+  # Only after deployment. Label trigger works while this workflow is branch-only.
   pull_request:
+    types: [labeled]
     branches: [main]
   workflow_dispatch:
 jobs:
   staging-http:
-    if: github.head_ref == 'migration/hostinger-stage-1' || github.ref == 'refs/heads/migration/hostinger-stage-1'
+    if: (github.event_name == 'pull_request' && github.event.label.name == 'verify-hostinger-staging' && github.head_ref == 'migration/hostinger-stage-1') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/migration/hostinger-stage-1')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

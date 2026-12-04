@@ -183,3 +183,18 @@ cutover. Robots rules are not access control. Do not transfer provider keys yet.
 Next: verify Hostinger ingress IP handling and spoof resistance, choose durable
 shared budgets appropriate to the actual worker/storage topology, cover private
 preview RPCs, and review npm advisory findings. No provider activation until then.
+
+### Stage 3a — build and post-deployment verification
+
+The managed build temporarily writes the staging robots policy before Nitro
+builds its asset manifest and restores the original source in a finally block.
+The packaging script verifies the resulting file without altering its bytes.
+The local smoke test logs each path, response status and body length and checks
+the staging security headers. The normal Lovable build keeps its original
+robots policy.
+
+External verification is a separate post-deployment step. After a successful
+Hostinger redeploy, trigger Verify temporary Hostinger deployment manually
+(or add the verify-hostinger-staging label to the migration PR while the
+workflow exists only on this branch). Remove the label before reusing it.
+Do not run the external verification against an older deployment.

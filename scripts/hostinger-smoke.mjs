@@ -34,15 +34,30 @@ Object.assign(env, {
   PUBLIC_TRANSFER_SEARCH_ENABLED: "false",
 });
 
+async function request(path) {
+  console.log("GET", path);
+  try {
+    const res = await fetch(base + path, { redirect: "manual", signal: AbortSignal.timeout(5000) });
+    console.log("HTTP", res.status, path, "content-length", res.headers.get("content-length"));
+    const body = await res.text();
+    console.log("BODY", path, Buffer.byteLength(body), "bytes");
+    return { res, body };
+  } catch (error) {
+    throw new Error("HTTP request failed: " + path, { cause: error });
+  }
+}
+
 async function check(path, status = 200) {
-  const res = await fetch(base + path, { redirect: "manual", signal: AbortSignal.timeout(5000) });
+  const { res, body } = await request(path);
   assert.equal(res.status, status, path + " HTTP status");
   if (path !== "/robots.txt" && path !== "/sitemap.xml") {
     assert.match(res.headers.get("x-robots-tag") ?? "", /noindex, nofollow/i, path);
     assert.match(res.headers.get("cache-control") ?? "", /no-store/i, path);
     assert.equal(res.headers.get("x-content-type-options"), "nosniff", path);
+    assert.equal(res.headers.get("x-frame-options"), "DENY", path);
+    assert.equal(res.headers.get("referrer-policy"), "strict-origin-when-cross-origin", path);
   }
-  return res.text();
+  return body;
 }
 
 async function withServer(extra, verify) {
@@ -89,10 +104,11 @@ await withServer({}, async () => {
   const css = [...home.matchAll(/href="([^"]+\.css(?:\?[^"]*)?)"/g)]
     .map((m) => m[1]).find((url) => url.startsWith("/") && !url.startsWith("//"));
   assert.ok(css, "SSR must reference a local stylesheet");
-  const style = await fetch(base + css, { signal: AbortSignal.timeout(5000) });
+  const { res: style, body: stylesheet } = await request(css);
   assert.equal(style.status, 200);
   assert.match(style.headers.get("content-type") ?? "", /text\/css/);
-  assert.ok((await style.text()).length > 100);
+  assert.ok(stylesheet.length > 100);
+  assert.match(style.headers.get("cache-control") ?? "", /immutable/i);
   const search = await check("/search");
   assert.match(search, /Find your airport transfer/);
   assert.match(search, /content="noindex, follow"/i);

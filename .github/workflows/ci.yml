@@ -25,7 +25,10 @@ jobs:
       - name: Production build (regenerates TanStack route types)
         run: bun run build
       - name: Confirm default output is not relocated
-        run: test -d .output && test ! -e hostinger-dist
+        run: |
+          test -d .output && test ! -e hostinger-dist
+          cmp public/robots.txt .output/public/robots.txt
+          git diff --exit-code -- public/robots.txt
       - name: Type check
         run: bunx tsc --noEmit --project tsconfig.json
 
@@ -54,6 +57,8 @@ jobs:
         run: bunx tsc --noEmit --project tsconfig.json
       - name: Smoke test production server without provider credentials
         run: bun run test:hostinger
+      - name: Verify original robots source restored
+        run: git diff --exit-code -- public/robots.txt
 
   hostinger-npm:
     runs-on: ubuntu-latest
@@ -79,7 +84,7 @@ jobs:
       - name: Smoke test production server without provider credentials
         run: npm run test:hostinger
       - name: Confirm lockfiles unchanged
-        run: git diff --exit-code -- bun.lock package-lock.json
+        run: git diff --exit-code -- bun.lock package-lock.json public/robots.txt
 
   dependency-audit:
     runs-on: ubuntu-latest
