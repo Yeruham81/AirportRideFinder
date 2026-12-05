@@ -1,6 +1,7 @@
 // One-shot browser CORS verification. Never called by regular CI or deployed.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { resolve4 } from "node:dns/promises";
 import { once } from "node:events";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -10,6 +11,21 @@ import { build } from "vite";
 
 const base="https://www.airportridefinder.com";
 const supplier="https://booking.alps2alps.com";
+// Use public CDN DNS IPv4, not the hosting origin. Preserve TLS/SNI and CORS.
+const hostname=new URL(base).hostname;
+const addresses=await resolve4(hostname);
+assert.ok(addresses.length,"no public IPv4 DNS record");
+const address=addresses[0];
+const preflight=spawnSync("curl",["--ipv4","--noproxy","*","--silent","--show-error",
+  "--connect-timeout","8","--max-time","20","--resolve",hostname+":443:"+address,
+  "--dump-header","-","--output","/dev/null",base+"/"],{encoding:"utf8",timeout:25000});
+const preflightHeaders=preflight.stdout??"";
+const preflightStatus=Number(preflightHeaders.match(/^HTTP\/\S+\s+(\d{3})/im)?.[1]??0);
+const preflightCdn=/^server:\s*hcdn\s*$/im.test(preflightHeaders)&&/^x-hcdn-request-id:\s*\S+/im.test(preflightHeaders);
+console.log("HTTPS_PREFLIGHT",JSON.stringify({family:4,status:preflightStatus,cdn:preflightCdn,exit:preflight.status,error:preflight.stderr?.trim()||null}));
+assert.equal(preflight.status,0,"production IPv4 HTTPS preflight failed");
+assert.equal(preflightStatus,200,"production preflight HTTP status");
+assert.ok(preflightCdn,"preflight must traverse Hostinger CDN");
 const paths=new Map([
   ["/api/resource/routes",1],
   ["/api/public/v1/locations/search",1],
@@ -27,20 +43,23 @@ assert.ok(chunk?.code,"public client bundle missing");
 const profile=await mkdtemp(join(tmpdir(),"arf-cors-"));
 const chrome=spawn(process.env.CHROME_BIN||"google-chrome",["--headless=new","--no-sandbox","--disable-dev-shm-usage",
   "--disable-background-networking","--no-first-run","--no-default-browser-check",
+  "--host-resolver-rules=MAP "+hostname+" "+address+", EXCLUDE localhost",
   "--remote-debugging-address=127.0.0.1","--remote-debugging-port=0","--user-data-dir="+profile,"about:blank"],
   {stdio:["ignore","ignore","inherit"]});
 chrome.on("error",e=>console.error("Chrome start:",e.message));
 let ws;
 async function until(fn,label,ms=20000){
-  const end=Date.now()+ms;while(Date.now()<end){try{const v=await fn();if(v)return v;}catch{}await sleep(100);}
-  throw Error("Timed out: "+label);
+  const end=Date.now()+ms;let last;while(Date.now()<end){try{const v=await fn();if(v)return v;}catch(e){last=e;}await sleep(100);}
+  throw Error("Timed out: "+label+(last?" ("+last.message+")":""));
 }
 try {
   const port=await until(async()=>Number((await readFile(join(profile,"DevToolsActivePort"),"utf8")).split("\n")[0]),"DevTools port");
   const pages=await (await fetch("http://127.0.0.1:"+port+"/json/list")).json();
   const page=pages.find(x=>x.type==="page");assert.ok(page?.webSocketDebuggerUrl);
   ws=new WebSocket(page.webSocketDebuggerUrl);await once(ws,"open");
-  let next=0,phase="staging",docStatus=null;
+  let next=0,phase="locked",docStatus=null,mainFrameId=null;
+  const pageRequests=new Map(),pageNetwork=[];
+  const observe=(item)=>{if(pageNetwork.length<80)pageNetwork.push(item);};
   const pending=new Map(),counts=new Map(),network=[],unexpected=[],interceptErrors=[],supplierIds=new Map();
   function cdp(method,params={}){
     return new Promise((resolve,reject)=>{
@@ -59,12 +78,19 @@ try {
     if(m.method==="Network.requestWillBeSent"){
       const u=new URL(m.params.request.url);
       if(u.origin===supplier)supplierIds.set(m.params.requestId,u.pathname);
+      if(u.origin===base)pageRequests.set(m.params.requestId,{path:u.pathname,type:m.params.type});
     }
     if(m.method==="Network.responseReceived"){
       const r=m.params.response;
-      if(m.params.type==="Document")docStatus=r.status;
       const u=new URL(r.url);
+      if(m.params.type==="Document"&&m.params.frameId===mainFrameId&&u.origin===base&&u.pathname==="/"){
+        docStatus=r.status;observe({type:"Document",path:u.pathname,status:r.status,cdn:r.headers?.server??r.headers?.Server??null});
+      }
+      if(u.origin===base&&r.status>=400)observe({type:m.params.type,path:u.pathname,status:r.status});
       if(u.origin===supplier)network.push({path:u.pathname,httpStatus:r.status});
+    }
+    if(m.method==="Network.loadingFailed"&&pageRequests.has(m.params.requestId)){
+      observe({...pageRequests.get(m.params.requestId),error:m.params.errorText,blockedReason:m.params.blockedReason??null});
     }
     if(m.method==="Network.loadingFailed"&&supplierIds.has(m.params.requestId)){
       network.push({path:supplierIds.get(m.params.requestId),error:m.params.errorText,
@@ -100,10 +126,19 @@ try {
     if(r.exceptionDetails)throw Error(r.exceptionDetails.text);
     return r.result.value;
   }
-  await cdp("Page.navigate",{url:base+"/"});
-  await until(async()=>docStatus===200&&await evaluate("document.readyState==='complete'&&location.origin==="+JSON.stringify(base)),"production HTTPS page");
-  const disabled=await evaluate("document.body.innerText.includes('Live search is being prepared') && !!document.querySelector('form fieldset:disabled')");
-  assert.equal(disabled,true,"production public search must remain disabled");
+  mainFrameId=(await cdp("Page.getFrameTree")).frameTree.frame.id;
+  const navigation=await cdp("Page.navigate",{url:base+"/"});
+  console.log("PAGE_NAVIGATION",JSON.stringify({errorText:navigation.errorText??null,frameMatches:navigation.frameId===mainFrameId}));
+  assert.ok(!navigation.errorText,"Chrome navigation failed: "+navigation.errorText);
+  let state=null;
+  try {
+    await until(async()=>{
+      state=await evaluate("({origin:location.origin,ready:document.readyState,locked:!!document.body?.innerText.includes('Live search is being prepared')&&!!document.querySelector('form fieldset:disabled')})");
+      return docStatus===200&&state.origin===base&&["interactive","complete"].includes(state.ready)&&state.locked;
+    },"production locked HTTPS page",60000);
+  } finally {
+    console.log("PAGE_PREFLIGHT",JSON.stringify({docStatus,state,pageNetwork,unexpected,interceptErrors}));
+  }
   assert.deepEqual(unexpected,[],"unexpected requests before probe");
   phase="probe";
   const date=new Date(Date.now()+21*86400000).toISOString().slice(0,10);
