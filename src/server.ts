@@ -89,8 +89,18 @@ function managedResponse(request: Request, response: Response): Response {
   headers.set("X-Frame-Options", "DENY");
   headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   headers.set("Permissions-Policy", MANAGED_PERMISSIONS_POLICY);
-  headers.set("Content-Security-Policy", MANAGED_CSP);
-  headers.set("Content-Security-Policy-Report-Only", MANAGED_CSP_REPORT_ONLY);
+  // Analytics is allowed only on the canonical public pages. No advertising endpoints.
+  const analyticsPage = url.hostname === "www.airportridefinder.com" &&
+    (url.pathname === "/" || url.pathname === "/search") &&
+    (request.method === "GET" || request.method === "HEAD") &&
+    response.status === 200 && /^text\/html(?:;|$)/i.test(headers.get("content-type") ?? "");
+  const analyticsConnect = " https://www.googletagmanager.com https://*.google-analytics.com https://*.google.com";
+  headers.set("Content-Security-Policy", analyticsPage ? MANAGED_CSP + analyticsConnect : MANAGED_CSP);
+  headers.set("Content-Security-Policy-Report-Only", analyticsPage
+    ? MANAGED_CSP_REPORT_ONLY.replace("script-src 'self'", "script-src 'self' https://www.googletagmanager.com")
+      .replace("img-src 'self' data: blob:", "img-src 'self' data: blob: https://www.googletagmanager.com https://*.google-analytics.com")
+      .replace("connect-src 'self' https://booking.alps2alps.com", "connect-src 'self' https://booking.alps2alps.com" + analyticsConnect)
+    : MANAGED_CSP_REPORT_ONLY);
   // Pilot HSTS on the two verified public TLS hostnames only. The browser
   // processes this header only over authenticated HTTPS; it ignores it on
   // HTTP. Do not infer the TLS scheme from client-supplied proxy headers.

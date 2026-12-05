@@ -158,6 +158,10 @@ await withServer({}, async () => {
   const canonical = await requestWithHost("www.airportridefinder.com","GET","/search");
   assert.equal(canonical.status,200,"canonical host must not redirect");
   assert.equal(canonical.headers["strict-transport-security"],"max-age=300");
+  assert.match(canonical.headers["content-security-policy"], /https:\/\/\*\.google-analytics\.com/);
+  assert.match(canonical.headers["content-security-policy-report-only"], /script-src 'self' https:\/\/www\.googletagmanager\.com/);
+  const privatePage = await requestWithHost("www.airportridefinder.com","GET","/intui-preview");
+  assert.doesNotMatch(privatePage.headers["content-security-policy"], /google-analytics|googletagmanager/);
   const retiredApex = await requestWithHost("airportridefinder.com","GET","/__arf-ip-diagnostic");
   assert.equal(retiredApex.status,404,"retired diagnostic takes precedence");
   assert.equal(retiredApex.headers["strict-transport-security"],"max-age=300");

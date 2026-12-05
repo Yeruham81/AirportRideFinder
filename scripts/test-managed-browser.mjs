@@ -2,9 +2,12 @@
 // No new package dependency; use Node 24 WebSocket and Chrome DevTools Protocol.
 // Browser egress is blocked; font CSS is replaced by an empty stylesheet.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, execFileSync } from "node:child_process";
+import { createServer as createHttpsServer } from "node:https";
+import { createHash, X509Certificate } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:net";
+import { request as httpRequest } from "node:http";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -50,13 +53,54 @@ for(const key of ["PUBLIC_TRANSFER_SEARCH_ENABLED","TRANSFERISE_PUBLIC_ENABLED",
   "INTUI_PREVIEW_ENABLED","INTUI_LIVE_ENABLED","GETTRANSFER_SANDBOX_PREVIEW_ENABLED","GETTRANSFER_PRODUCTION_PREVIEW_ENABLED",
   "TRANSFERISE_SANDBOX_PREVIEW_ENABLED","TRANSFERISE_PRODUCTION_PREVIEW_ENABLED","ALPS2ALPS_SANDBOX_PREVIEW_ENABLED"])env[key]="true";
 Object.assign(env,fakeManagedSecrets,{NODE_ENV:"production",ARF_MANAGED_NODE:"false",HOST:"127.0.0.1",NITRO_HOST:"127.0.0.1",PORT:String(port),NITRO_PORT:String(port)});
-let ws;
+let ws, tlsProxy;
+const publicOrigin="https://www.airportridefinder.com";
+const tagUrl="https://www.googletagmanager.com/gtag/js?id=G-Y7CJTR9LW1";
+const canonicalResponses=[], boundaryErrors=[];
+let canonicalTest=false, tagLoads=0;
 try {
   launch(process.execPath,["hostinger-start.js"],env);
   await until(async()=>{const r=await fetch(base,{signal:AbortSignal.timeout(1000)});await r.text();return r.ok;},"managed server");
+  // Real local TLS, rather than reconstructing requests from CDP's partial
+  // intercepted headers. Chromium generates Fetch Metadata itself. Pin the
+  // one ephemeral certificate; no blanket certificate-error bypass.
+  const keyPath=join(profile,"arf-local.key"), certPath=join(profile,"arf-local.pem");
+  execFileSync("openssl",["req","-x509","-newkey","rsa:2048","-nodes","-days","1",
+    "-subj","/CN=www.airportridefinder.com","-addext","subjectAltName=DNS:www.airportridefinder.com",
+    "-keyout",keyPath,"-out",certPath],{stdio:"ignore"});
+  const key=await readFile(keyPath), cert=await readFile(certPath);
+  const pin=createHash("sha256").update(new X509Certificate(cert).publicKey.export({type:"spki",format:"der"})).digest("base64");
+  tlsProxy=createHttpsServer({key,cert},(req,res)=>{
+    if(req.headers.host!=="www.airportridefinder.com" || !req.url?.startsWith("/") || req.url.startsWith("//")){
+      res.writeHead(421);res.end("Wrong test host");return;
+    }
+    const url=new URL(req.url,publicOrigin);
+    const headers={...req.headers,"x-forwarded-proto":"https"};
+    delete headers.connection;
+    // Forward original browser Origin, Referer and Sec-Fetch-Site unchanged.
+    const upstream=httpRequest({hostname:"127.0.0.1",port,path:req.url,method:req.method,headers},reply=>{
+      canonicalResponses.push({method:req.method,path:url.pathname,status:reply.statusCode,
+        type:String(reply.headers["content-type"]??"").split(";")[0],
+        rpc:url.pathname.startsWith("/_serverFn"),
+        fetchSite:req.headers["sec-fetch-site"]??null,
+        originMatches:req.headers.origin===publicOrigin});
+      res.writeHead(reply.statusCode,reply.headers);
+      reply.on("error",()=>res.destroy());
+      reply.pipe(res);
+    });
+    upstream.on("error",()=>{if(!res.headersSent)res.writeHead(502);res.end();});
+    upstream.setTimeout(10000,()=>upstream.destroy());
+    req.on("error",()=>upstream.destroy());
+    res.on("close",()=>{if(!res.writableEnded)upstream.destroy();});
+    req.pipe(upstream);
+  });
+  tlsProxy.listen(0,"127.0.0.1");
+  await once(tlsProxy,"listening");
+  const tlsPort=tlsProxy.address().port;
   launch(process.env.CHROME_BIN||"google-chrome",["--headless=new","--no-sandbox","--disable-dev-shm-usage",
     "--disable-background-networking","--no-first-run","--no-default-browser-check",
-    "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1","--no-proxy-server",
+    "--host-resolver-rules=MAP www.airportridefinder.com 127.0.0.1:"+tlsPort+", MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
+    "--ignore-certificate-errors-spki-list="+pin,"--no-proxy-server",
     "--remote-debugging-address=127.0.0.1","--remote-debugging-port=0","--user-data-dir="+profile,"about:blank"],process.env);
   const debugPort=await until(async()=>{
     const value=Number((await readFile(join(profile,"DevToolsActivePort"),"utf8")).split("\n")[0]);
@@ -96,6 +140,14 @@ try {
       return;
     }
     if(m.method==="Runtime.exceptionThrown")exceptions.push(m.params.exceptionDetails?.exception?.description??m.params.exceptionDetails?.text??"exception");
+    if(canonicalTest && m.method==="Runtime.consoleAPICalled" && m.params.type==="error"){
+      // Only isolated synthetic data are in this browser. Record a bounded,
+      // query-stripped diagnostic of errors caught by React's error boundary.
+      const redact=value=>String(value??"").replace(/https?:\/\/[^\s"'<>]+/g,raw=>{
+        try{const u=new URL(raw);return u.origin+u.pathname;}catch{return "[url]";}
+      }).replace(/ARF_PRIVATE_[A-Z_]+/g,"[synthetic location]").slice(0,600);
+      boundaryErrors.push(m.params.args.map(arg=>redact(arg.description??arg.value??arg.type)));
+    }
     if(m.method==="Network.requestWillBeSent"){
       networkInFlight.add(m.params.requestId);networkActivity();
     }
@@ -112,10 +164,15 @@ try {
     if(m.method==="Fetch.requestPaused"){
       const {requestId,request,networkId}=m.params;
       const origin=new URL(request.url).origin;
-      const allowedLocal=origin===base, stubFont=origin==="https://fonts.googleapis.com";
+      const allowedLocal=origin===base || (canonicalTest && origin===publicOrigin), stubFont=origin==="https://fonts.googleapis.com";
       networkActivity();
       let action;
-      if(allowedLocal)action=cdp("Fetch.continueRequest",{requestId});
+      if(canonicalTest && request.url===tagUrl){
+        tagLoads++;
+        // Record the actual script request but use an inert tag. Inspect
+        // dataLayer separately; this is not Google's network payload.
+        action=cdp("Fetch.fulfillRequest",{requestId,responseCode:200,responseHeaders:[{name:"Content-Type",value:"application/javascript"}],body:Buffer.from("window.__arfMockTagLoaded=true;").toString("base64")});
+      }else if(allowedLocal)action=cdp("Fetch.continueRequest",{requestId});
       else if(stubFont){
         action=cdp("Fetch.fulfillRequest",{requestId,responseCode:200,responseHeaders:[{name:"Content-Type",value:"text/css"}],body:""});
       }else{
@@ -211,6 +268,127 @@ try {
   }
   await navigate("/browser-regression-not-found",404);
   assert.match(await evaluate("document.body.innerText"),/Page not found/);
+  // Canonical origin consent UI and real browser navigation with fake Google tag.
+  canonicalTest=true;
+  async function publicNavigate(path) {
+    await drainNetwork();
+    const target=publicOrigin+path;
+    const result=await cdp("Page.navigate",{url:target});
+    assert.equal(result.errorText,undefined);
+    await until(async()=>documentResponses.has(result.loaderId)&&await evaluate("document.readyState === 'complete' && location.href === "+JSON.stringify(target)),"canonical "+path,20000);
+    assert.equal(documentResponses.get(result.loaderId).status,200);
+    await drainNetwork();
+  }
+  // Only synthetic browser data. Do not dump the URL query, HTML, cookies,
+  // storage values, provider tokens or analytics event payloads into CI logs.
+  async function consentSnapshot(stage) {
+    const details=await evaluate("(" + (() => {
+      const inspect=el=>{
+        const r=el.getBoundingClientRect(), style=getComputedStyle(el);
+        const hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+        return {label:el.textContent.trim(), connected:el.isConnected, disabled:el.disabled,
+          rect:{x:r.x,y:r.y,width:r.width,height:r.height},
+          display:style.display,visibility:style.visibility,pointerEvents:style.pointerEvents,
+          hitTag:hit?.tagName??null,hitClass:typeof hit?.className==="string"?hit.className.slice(0,160):null,
+          hitInside:!!hit&&el.contains(hit)};
+      };
+      const buttons=[...document.querySelectorAll("button")].filter(el=>
+        ["Cookie settings","Reject analytics","Accept analytics","Cancel"].includes(el.textContent.trim()));
+      return {path:location.pathname,origin:location.origin,readyState:document.readyState,
+        viewport:{width:innerWidth,height:innerHeight,scrollX,scrollY,documentHeight:document.documentElement.scrollHeight},
+        buttons:buttons.map(inspect),
+        panel:!!document.querySelector('[aria-label="Analytics privacy preferences"]'),
+        homeLink:!!document.querySelector('a[aria-label="AirportRideFinder home"]'),
+        footer:!!document.querySelector("footer"),
+        rootError:document.body.innerText.includes("This page didn't load"),
+        tagLoaded:window.__arfMockTagLoaded===true,
+        disabled:window["ga-disable-G-Y7CJTR9LW1"]===true,
+        csp:(window.__arfCspEvents||[]).map(e=>({disposition:e.disposition,directive:e.directive}))};
+    }).toString()+")()");
+    console.log("CONSENT_DIAGNOSTIC "+JSON.stringify({stage,tagLoads,exceptionCount:exceptions.length,
+      pendingRequests:networkInFlight.size,pendingInterceptions:interceptPending.size,
+      recentResponses:canonicalResponses.slice(-12),boundaryErrors:boundaryErrors.slice(-6),...details}));
+  }
+  const visible=label=>evaluate("[...document.querySelectorAll('button')].some(el=>el.textContent.trim()==="+JSON.stringify(label)+" && el.isConnected && !el.disabled && el.getClientRects().length>0)");
+  // Wait for the mounted, visible control after each route transition. Use
+  // a real browser pointer click rather than a silent optional DOM click.
+  async function button(label) {
+    const selector="[...document.querySelectorAll('button')].find(el=>el.textContent.trim()==="+JSON.stringify(label)+" && el.isConnected && !el.disabled && el.getClientRects().length>0)";
+    let point;
+    try {
+      point=await until(async()=>evaluate("(()=>{const el="+selector+";if(!el)return null;el.scrollIntoView({block:'center',inline:'center'});const r=el.getBoundingClientRect();const x=r.x+r.width/2,y=r.y+r.height/2;return el.contains(document.elementFromPoint(x,y))?{x,y}:null;})()"),"clickable "+label);
+    } catch(error) {
+      await consentSnapshot("not clickable: "+label);
+      throw error;
+    }
+    await cdp("Input.dispatchMouseEvent",{type:"mouseMoved",...point});
+    await cdp("Input.dispatchMouseEvent",{type:"mousePressed",...point,button:"left",clickCount:1});
+    await cdp("Input.dispatchMouseEvent",{type:"mouseReleased",...point,button:"left",clickCount:1});
+  }
+  async function openPreferences(label) {
+    // A navigation can replace a control between locating and clicking it.
+    // Retry only while the preference panel is still closed; never repeat
+    // acceptance or rejection actions. Report a missing panel as failure.
+    for(let attempt=0;attempt<3;attempt++){
+      if(await visible("Reject analytics"))return;
+      await drainNetwork();
+      await button("Cookie settings");
+      try { await until(()=>visible("Reject analytics"),label,2000); return; }
+      catch(error){await consentSnapshot(label+" attempt "+(attempt+1));if(attempt===2)throw error;}
+    }
+  }
+  const queued=()=>evaluate("(window.dataLayer||[]).map(entry=>Array.from(entry))");
+  await publicNavigate("/");
+  await until(()=>visible("Reject analytics"),"hydrated consent controls");
+  assert.equal(tagLoads,0);
+  assert.deepEqual(await queued(),[]);
+  await button("Reject analytics");
+  await until(async()=>!(await visible("Reject analytics")),"consent rejection");
+  await drainNetwork();
+  assert.equal(tagLoads,0);
+  await publicNavigate("/search?fromq=ARF_PRIVATE_ADDRESS&toq=ARF_PRIVATE_DESTINATION");
+  await until(()=>visible("Cookie settings"),"saved rejection");
+  assert.equal(await visible("Accept analytics"),false);
+  assert.equal(tagLoads,0);
+  await consentSnapshot("before reopening on search");
+  await openPreferences("reopened preferences");
+  await consentSnapshot("reopened on search");
+  assert.equal(await visible("Accept analytics"),true);
+  await button("Accept analytics");
+  await until(()=>evaluate("window.__arfMockTagLoaded===true"),"stub tag loaded");
+  assert.equal(tagLoads,1);
+  let commands=await queued();
+  assert.equal(commands.filter(c=>c[0]==="event"&&c[1]==="page_view").length,1);
+  assert.equal(commands.find(c=>c[0]==="event")?.[2]?.page_location,publicOrigin+"/search");
+  assert.doesNotMatch(JSON.stringify(commands),/ARF_PRIVATE_ADDRESS|ARF_PRIVATE_DESTINATION/);
+  await evaluate("window.__arfAnalyticsSentinel=123;document.querySelector('a[aria-label=\"AirportRideFinder home\"]')?.click()");
+  await until(()=>evaluate("location.pathname==='/' && window.__arfAnalyticsSentinel===123"),"consented SPA navigation");
+  await until(async()=> (await queued()).filter(c=>c[0]==="event"&&c[1]==="page_view").length===2,"second page view");
+  assert.equal(tagLoads,1);
+  await drainNetwork();
+  await consentSnapshot("after navigation to home");
+  assert.equal(await evaluate("document.body.innerText.includes(\"This page didn't load\")"),false,"canonical navigation failed; inspect CONSENT_DIAGNOSTIC");
+  assert.ok(canonicalResponses.every(r=>r.status<400),"canonical local relay returned an HTTP error");
+  const navigationRpc=canonicalResponses.filter(r=>r.rpc);
+  assert.ok(navigationRpc.length>0,"navigation must exercise real same-origin RPC");
+  assert.ok(navigationRpc.every(r=>r.fetchSite==="same-origin" && r.status===200),
+    "actual Chromium same-origin metadata and successful RPC required");
+  await openPreferences("withdraw preferences");
+  await consentSnapshot("withdraw panel opened");
+  await button("Reject analytics");
+  await until(()=>evaluate("window['ga-disable-G-Y7CJTR9LW1']===true"),"measurement disabled");
+  await publicNavigate("/search?fromq=ARF_PRIVATE_ADDRESS");
+  await until(()=>visible("Cookie settings"),"withdrawal persisted");
+  assert.equal(tagLoads,1);
+  assert.deepEqual(await queued(),[]);
+  await publicNavigate("/intui-preview");
+  assert.equal(await visible("Cookie settings"),false);
+  assert.equal(tagLoads,1);
+  await drainNetwork();
+  assert.ok((await evaluate("window.__arfCspEvents||[]")).every(e=>e.disposition!=="enforce"));
+  canonicalTest=false;
+  console.log("PASS canonical browser consent, no tag before opt-in, sanitized SPA page views, persisted withdrawal, no real Google traffic");
+
   // Measure the actual managed build, not a development server. This is a
   // controlled loopback lab baseline, NOT Lighthouse/CrUX or deployed TTFB.
   // Cache disabled; warm server; Google Fonts CSS replaced by the interceptor.
@@ -315,6 +493,7 @@ try {
 } finally {
   ws?.close();
   for(const child of children.reverse())await stop(child);
+  if(tlsProxy){tlsProxy.closeAllConnections();await new Promise(resolve=>tlsProxy.close(resolve));}
   // Chromium subprocesses can finish flushing cache after the parent exits.
   // Retry transient filesystem races, but still fail if cleanup cannot finish.
   await rm(profile,{recursive:true,force:true,maxRetries:10,retryDelay:150});

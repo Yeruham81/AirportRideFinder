@@ -8,11 +8,16 @@ const mocks = vi.hoisted(() => ({
   alps: vi.fn(),
   search: vi.fn(),
   resolve: vi.fn(),
+  analytics: vi.fn(),
 }));
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-router")>()),
   HeadContent: () => null,
   Scripts: () => null,
+}));
+vi.mock("@/lib/analytics", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/analytics")>()),
+  trackTransferEvent: mocks.analytics,
 }));
 vi.mock("@/search/live-transferise.functions", () => ({
   getLiveSearchAvailability: async () => ({
@@ -38,6 +43,7 @@ import { defaultPickupDate } from "@/domain/time";
 beforeEach(() => {
   vi.stubGlobal("crypto", webcrypto);
   vi.clearAllMocks();
+  mocks.analytics.mockReturnValue(true);
   mocks.search.mockImplementation(async (query: string) => ({
     kind: "ok",
     places: query.startsWith("Ant") ? [LIVE_FROM] : query.startsWith("Rix") ? [LIVE_TO] : [],
@@ -87,6 +93,10 @@ describe("Public homepage to real-data comparison", () => {
     await screen.findByRole("heading", { name: "1 offer" });
     expect(mocks.quote).toHaveBeenCalledOnce();
     expect(mocks.alps).not.toHaveBeenCalled();
+    expect(mocks.analytics.mock.calls).toEqual([
+      [{name:"transfer_search",data:{passengers:2,bags:2,currency:"EUR"}}],
+      [{name:"transfer_results",data:{offer_count:1,provider_count:2,failed_provider_count:0}}],
+    ]);
     expect(router.state.location.search).toMatchObject({
       from: LIVE_FROM.id,
       to: LIVE_TO.id,
@@ -100,8 +110,18 @@ describe("Public homepage to real-data comparison", () => {
       "href",
       "https://transferise.com/search?ref=p4",
     );
+    const booking = screen.getByRole("link", { name: "Continue to Transferise" });
+    // Prevent real navigation after React's delegated click handler.
+    const stopNavigation = (event: MouseEvent) => event.preventDefault();
+    document.addEventListener("click", stopNavigation, { once: true });
+    fireEvent.click(booking);
+    expect(mocks.analytics).toHaveBeenLastCalledWith({name:"provider_click",data:{
+      provider:"transferise",vehicle_category:"economy_sedan",currency:"EUR",
+    }});
     fireEvent.change(screen.getByLabelText("Sort offers"), { target: { value: "price_desc" } });
     await waitFor(() => expect(router.state.location.search).toHaveProperty("sort", "price_desc"));
+    expect(mocks.analytics).toHaveBeenLastCalledWith({name:"filter_used",data:{filter_type:"sort"}});
+    expect(mocks.analytics.mock.calls.filter(([e])=>e.name==="transfer_search")).toHaveLength(1);
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 30));
     });
