@@ -8,7 +8,10 @@ await access(new URL("server/index.mjs", source));
 await access(new URL("public/", source));
 // Verify the built bytes; never rewrite an asset after Nitro records metadata.
 const robots = await readFile(new URL("public/robots.txt", source), "utf8");
-if (robots !== "User-agent: *\nDisallow: /\n") throw new Error("Managed robots.txt was not built correctly.");
+const expectedRobots = process.env.ARF_INDEXING_ENABLED === "true"
+  ? await readFile(new URL("../public/robots.txt", import.meta.url), "utf8")
+  : "User-agent: *\nDisallow: /\n";
+if (robots !== expectedRobots) throw new Error("Managed robots.txt was not built correctly.");
 await rm(target, { recursive: true, force: true });
 await rename(source, target);
 await access(new URL("server/index.mjs", target));

@@ -70,13 +70,20 @@ const MANAGED_CSP_REPORT_ONLY = [
 ].join("; ");
 const MANAGED_PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=(), payment=(), usb=()";
 
-// Independent of provider flags. All application responses on the managed
-// staging runtime remain non-indexable and uncacheable. Nitro serves static
-// immutable assets separately; do not overwrite their asset cache policy.
+// Explicit SEO release is separate from provider access. Only canonical
+// successful landing HTML may be indexed. Keep dynamic responses uncacheable.
 function managedResponse(request: Request, response: Response): Response {
   if (!isManagedHosting()) return response;
   const headers = new Headers(response.headers);
-  headers.set("X-Robots-Tag", "noindex, nofollow");
+  const url = new URL(request.url);
+  const indexable = process.env["ARF_INDEXING_ENABLED"] === "true" &&
+    process.env["PUBLIC_TRANSFER_SEARCH_ENABLED"] === "true" &&
+    url.hostname === "www.airportridefinder.com" && url.pathname === "/" &&
+    (request.method === "GET" || request.method === "HEAD") &&
+    response.status === 200 &&
+    /^text\/html(?:;|$)/i.test(headers.get("content-type") ?? "");
+  // Preserve route-level robots meta (noindex if no public provider is ready).
+  if (!indexable) headers.set("X-Robots-Tag", "noindex, nofollow");
   headers.set("Cache-Control", "no-store, private");
   headers.set("X-Content-Type-Options", "nosniff");
   headers.set("X-Frame-Options", "DENY");

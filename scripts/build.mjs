@@ -18,8 +18,12 @@ function run(file, args = []) {
 if (managed) {
   const original = readFileSync(robots);
   try {
-    writeFileSync(robots, "User-agent: *\nDisallow: /\n");
-    console.log("Building managed staging robots.txt before Nitro asset metadata generation.");
+    if (env.ARF_INDEXING_ENABLED !== "true") {
+      writeFileSync(robots, "User-agent: *\nDisallow: /\n");
+      console.log("Building locked managed robots.txt before Nitro asset metadata generation.");
+    } else {
+      console.log("Building approved public robots.txt.");
+    }
     run(vite, ["build"]);
   } finally {
     writeFileSync(robots, original);

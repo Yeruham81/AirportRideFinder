@@ -89,6 +89,13 @@ jobs:
         run: npm exec -- tsc --noEmit --project tsconfig.json
       - name: Smoke test production server without provider credentials
         run: npm run test:hostinger
+      - name: Verify explicit SEO release build and HTTP scope
+        env:
+          NITRO_PRESET: node-server
+          ARF_INDEXING_ENABLED: "true"
+        run: |
+          npm run build
+          npm run test:hostinger
       - name: Confirm lockfiles unchanged
         run: git diff --exit-code -- bun.lock package-lock.json public/robots.txt
 

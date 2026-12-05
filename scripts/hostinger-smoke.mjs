@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:net";
 import { request as httpRequest } from "node:http";
-import { access } from "node:fs/promises";
+import { access, readFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 
 const entry = "hostinger-start.js";
@@ -40,6 +40,9 @@ Object.assign(env, {
   PORT: String(port),
   NITRO_PORT: String(port),
   PUBLIC_TRANSFER_SEARCH_ENABLED: "false",
+  ARF_INDEXING_ENABLED: "false",
+  ARF_MANAGED_ALPS_PUBLIC_ENABLED: "false",
+  ARF_MANAGED_TRANSFERISE_PUBLIC_ENABLED: "false",
 });
 
 async function request(path) {
@@ -191,7 +194,10 @@ await withServer({}, async () => {
   ]) {
     assert.match(await check(path), /This preview is disabled/, path);
   }
-  assert.match(await check("/robots.txt"), /User-agent: \*\s+Disallow: \/\s*$/);
+  const expectedRobots = process.env.ARF_INDEXING_ENABLED === "true"
+    ? await readFile("public/robots.txt", "utf8")
+    : "User-agent: *\nDisallow: /\n";
+  assert.equal(await check("/robots.txt"), expectedRobots);
   assert.match(await check("/sitemap.xml"), /<loc>https:\/\/www\.airportridefinder\.com\/<\/loc>/);
   assert.match(await check("/hostinger-smoke-nonexistent", 404), /Page not found/);
 });
@@ -257,3 +263,47 @@ await withServer({
 }, "require");
 
 console.log("Hostinger Node SSR smoke checks passed (direct and require startup).");
+
+
+// Explicit indexing opt-in; SSR availability only, no browser or supplier calls.
+await withServer({
+  ARF_INDEXING_ENABLED: "true",
+  PUBLIC_TRANSFER_SEARCH_ENABLED: "true",
+  ARF_MANAGED_ALPS_PUBLIC_ENABLED: "true",
+  ALPS2ALPS_PUBLIC_ENABLED: "true",
+}, async () => {
+  function probe(host, method, path) {
+    return new Promise((resolve, reject) => {
+      const req = httpRequest({hostname:"127.0.0.1",port,method,path,headers:{Host:host}}, res=>{
+        const chunks=[];
+        res.on("error",reject);
+        res.on("data",chunk=>chunks.push(chunk));
+        res.on("end",()=>resolve({status:res.statusCode,headers:res.headers,body:Buffer.concat(chunks).toString("utf8")}));
+      });
+      req.setTimeout(5000,()=>req.destroy(new Error("SEO Host probe timeout")));
+      req.on("error",reject);req.end();
+    });
+  }
+  const home = await probe("www.airportridefinder.com","GET","/");
+  assert.equal(home.status,200);
+  assert.equal(home.headers["x-robots-tag"],undefined,"canonical landing permits indexing");
+  assert.match(home.headers["cache-control"],/no-store/);
+  assert.equal(home.headers["strict-transport-security"],"max-age=300");
+  assert.match(home.body,/content="index, follow"/i);
+  assert.match(home.body,/https:\/\/www\.airportridefinder\.com\//i);
+  for(const [host,path,status] of [
+    ["www.airportridefinder.com","/search",200],
+    ["www.airportridefinder.com","/search?fromq=example",200],
+    ["www.airportridefinder.com","/intui-preview",200],
+    ["www.airportridefinder.com","/nonexistent-release-check",404],
+    ["www.airportridefinder.com","/__arf-budget-probe",404],
+    ["sleek-darkslateblue-narwhal-07.hostingersite.com","/",200],
+    ["airportridefinder.com","/",308],
+  ]){
+    const r=await probe(host,"GET",path);
+    assert.equal(r.status,status,host+path);
+    assert.match(r.headers["x-robots-tag"]??"",/noindex, nofollow/i,host+path);
+    assert.match(r.headers["cache-control"]??"",/no-store/);
+  }
+  console.log("PASS explicit SEO release limited to canonical successful landing");
+});
