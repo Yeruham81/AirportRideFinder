@@ -181,6 +181,17 @@ await withServer({}, async () => {
   assert.match(style.headers.get("content-type") ?? "", /text\/css/);
   assert.ok(stylesheet.length > 100);
   assert.match(style.headers.get("cache-control") ?? "", /immutable/i);
+  for (const [path, title] of [["/privacy-policy","Privacy Policy"],["/terms-of-use","Terms of Use"]]) {
+    const legal = await check(path);
+    assert.match(legal, new RegExp("<h1[^>]*>"+title+"</h1>"));
+    assert.match(legal, /content="noindex, follow"/i);
+    assert.ok(legal.includes('href="https://www.airportridefinder.com'+path+'"'));
+    assert.match(legal, /href="\/privacy-policy"/);
+    assert.match(legal, /href="\/terms-of-use"/);
+    assert.doesNotMatch(legal, /<script[^>]*src="https:\/\/www\.googletagmanager\.com/);
+  }
+  assert.match(home, /href="\/privacy-policy"/);
+  assert.match(home, /href="\/terms-of-use"/);
   const search = await check("/search");
   assert.match(search, /Find your airport transfer/);
   assert.match(search, /content="noindex, follow"/i);
@@ -371,6 +382,8 @@ await withServer({
     ["www.airportridefinder.com","/search",200],
     ["www.airportridefinder.com","/search?fromq=example",200],
     ["www.airportridefinder.com","/intui-preview",200],
+    ["www.airportridefinder.com","/privacy-policy",200],
+    ["www.airportridefinder.com","/terms-of-use",200],
     ["www.airportridefinder.com","/nonexistent-release-check",404],
     ["www.airportridefinder.com","/__arf-budget-probe",404],
     ["sleek-darkslateblue-narwhal-07.hostingersite.com","/",200],
