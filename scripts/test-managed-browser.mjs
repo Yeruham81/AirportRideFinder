@@ -259,8 +259,28 @@ try {
     assert.equal(documentResponses.get(result.loaderId).status,200);
     await drainNetwork();
   }
-  const button=label=>evaluate("[...document.querySelectorAll('button')].find(el=>el.textContent.trim()==="+JSON.stringify(label)+")?.click()");
-  const visible=label=>evaluate("[...document.querySelectorAll('button')].some(el=>el.textContent.trim()==="+JSON.stringify(label)+")");
+  const visible=label=>evaluate("[...document.querySelectorAll('button')].some(el=>el.textContent.trim()==="+JSON.stringify(label)+" && el.isConnected && !el.disabled && el.getClientRects().length>0)");
+  // Wait for the mounted, visible control after each route transition. Use
+  // a real browser pointer click rather than a silent optional DOM click.
+  async function button(label) {
+    const selector="[...document.querySelectorAll('button')].find(el=>el.textContent.trim()==="+JSON.stringify(label)+" && el.isConnected && !el.disabled && el.getClientRects().length>0)";
+    const point=await until(async()=>evaluate("(()=>{const el="+selector+";if(!el)return null;el.scrollIntoView({block:'center',inline:'center'});const r=el.getBoundingClientRect();const x=r.x+r.width/2,y=r.y+r.height/2;return el.contains(document.elementFromPoint(x,y))?{x,y}:null;})()"),"clickable "+label);
+    await cdp("Input.dispatchMouseEvent",{type:"mouseMoved",...point});
+    await cdp("Input.dispatchMouseEvent",{type:"mousePressed",...point,button:"left",clickCount:1});
+    await cdp("Input.dispatchMouseEvent",{type:"mouseReleased",...point,button:"left",clickCount:1});
+  }
+  async function openPreferences(label) {
+    // A navigation can replace a control between locating and clicking it.
+    // Retry only while the preference panel is still closed; never repeat
+    // acceptance or rejection actions. Report a missing panel as failure.
+    for(let attempt=0;attempt<3;attempt++){
+      if(await visible("Reject analytics"))return;
+      await drainNetwork();
+      await button("Cookie settings");
+      try { await until(()=>visible("Reject analytics"),label,2000); return; }
+      catch(error){if(attempt===2)throw error;}
+    }
+  }
   const queued=()=>evaluate("(window.dataLayer||[]).map(entry=>Array.from(entry))");
   await publicNavigate("/");
   await until(()=>visible("Reject analytics"),"hydrated consent controls");
@@ -274,8 +294,8 @@ try {
   await until(()=>visible("Cookie settings"),"saved rejection");
   assert.equal(await visible("Accept analytics"),false);
   assert.equal(tagLoads,0);
-  await button("Cookie settings");
-  await until(()=>visible("Accept analytics"),"reopened preferences");
+  await openPreferences("reopened preferences");
+  assert.equal(await visible("Accept analytics"),true);
   await button("Accept analytics");
   await until(()=>evaluate("window.__arfMockTagLoaded===true"),"stub tag loaded");
   assert.equal(tagLoads,1);
@@ -287,8 +307,7 @@ try {
   await until(()=>evaluate("location.pathname==='/' && window.__arfAnalyticsSentinel===123"),"consented SPA navigation");
   await until(async()=> (await queued()).filter(c=>c[0]==="event"&&c[1]==="page_view").length===2,"second page view");
   assert.equal(tagLoads,1);
-  await button("Cookie settings");
-  await until(()=>visible("Reject analytics"),"withdraw preferences");
+  await openPreferences("withdraw preferences");
   await button("Reject analytics");
   await until(()=>evaluate("window['ga-disable-G-Y7CJTR9LW1']===true"),"measurement disabled");
   await publicNavigate("/search?fromq=ARF_PRIVATE_ADDRESS");
