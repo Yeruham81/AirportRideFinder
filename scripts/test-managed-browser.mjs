@@ -2,7 +2,9 @@
 // No new package dependency; use Node 24 WebSocket and Chrome DevTools Protocol.
 // Browser egress is blocked; font CSS is replaced by an empty stylesheet.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, execFileSync } from "node:child_process";
+import { createServer as createHttpsServer } from "node:https";
+import { createHash, X509Certificate } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:net";
 import { request as httpRequest } from "node:http";
@@ -51,13 +53,54 @@ for(const key of ["PUBLIC_TRANSFER_SEARCH_ENABLED","TRANSFERISE_PUBLIC_ENABLED",
   "INTUI_PREVIEW_ENABLED","INTUI_LIVE_ENABLED","GETTRANSFER_SANDBOX_PREVIEW_ENABLED","GETTRANSFER_PRODUCTION_PREVIEW_ENABLED",
   "TRANSFERISE_SANDBOX_PREVIEW_ENABLED","TRANSFERISE_PRODUCTION_PREVIEW_ENABLED","ALPS2ALPS_SANDBOX_PREVIEW_ENABLED"])env[key]="true";
 Object.assign(env,fakeManagedSecrets,{NODE_ENV:"production",ARF_MANAGED_NODE:"false",HOST:"127.0.0.1",NITRO_HOST:"127.0.0.1",PORT:String(port),NITRO_PORT:String(port)});
-let ws;
+let ws, tlsProxy;
+const publicOrigin="https://www.airportridefinder.com";
+const tagUrl="https://www.googletagmanager.com/gtag/js?id=G-Y7CJTR9LW1";
+const canonicalResponses=[], boundaryErrors=[];
+let canonicalTest=false, tagLoads=0;
 try {
   launch(process.execPath,["hostinger-start.js"],env);
   await until(async()=>{const r=await fetch(base,{signal:AbortSignal.timeout(1000)});await r.text();return r.ok;},"managed server");
+  // Real local TLS, rather than reconstructing requests from CDP's partial
+  // intercepted headers. Chromium generates Fetch Metadata itself. Pin the
+  // one ephemeral certificate; no blanket certificate-error bypass.
+  const keyPath=join(profile,"arf-local.key"), certPath=join(profile,"arf-local.pem");
+  execFileSync("openssl",["req","-x509","-newkey","rsa:2048","-nodes","-days","1",
+    "-subj","/CN=www.airportridefinder.com","-addext","subjectAltName=DNS:www.airportridefinder.com",
+    "-keyout",keyPath,"-out",certPath],{stdio:"ignore"});
+  const key=await readFile(keyPath), cert=await readFile(certPath);
+  const pin=createHash("sha256").update(new X509Certificate(cert).publicKey.export({type:"spki",format:"der"})).digest("base64");
+  tlsProxy=createHttpsServer({key,cert},(req,res)=>{
+    if(req.headers.host!=="www.airportridefinder.com" || !req.url?.startsWith("/") || req.url.startsWith("//")){
+      res.writeHead(421);res.end("Wrong test host");return;
+    }
+    const url=new URL(req.url,publicOrigin);
+    const headers={...req.headers,"x-forwarded-proto":"https"};
+    delete headers.connection;
+    // Forward original browser Origin, Referer and Sec-Fetch-Site unchanged.
+    const upstream=httpRequest({hostname:"127.0.0.1",port,path:req.url,method:req.method,headers},reply=>{
+      canonicalResponses.push({method:req.method,path:url.pathname,status:reply.statusCode,
+        type:String(reply.headers["content-type"]??"").split(";")[0],
+        rpc:url.pathname.startsWith("/_serverFn"),
+        fetchSite:req.headers["sec-fetch-site"]??null,
+        originMatches:req.headers.origin===publicOrigin});
+      res.writeHead(reply.statusCode,reply.headers);
+      reply.on("error",()=>res.destroy());
+      reply.pipe(res);
+    });
+    upstream.on("error",()=>{if(!res.headersSent)res.writeHead(502);res.end();});
+    upstream.setTimeout(10000,()=>upstream.destroy());
+    req.on("error",()=>upstream.destroy());
+    res.on("close",()=>{if(!res.writableEnded)upstream.destroy();});
+    req.pipe(upstream);
+  });
+  tlsProxy.listen(0,"127.0.0.1");
+  await once(tlsProxy,"listening");
+  const tlsPort=tlsProxy.address().port;
   launch(process.env.CHROME_BIN||"google-chrome",["--headless=new","--no-sandbox","--disable-dev-shm-usage",
     "--disable-background-networking","--no-first-run","--no-default-browser-check",
-    "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1","--no-proxy-server",
+    "--host-resolver-rules=MAP www.airportridefinder.com 127.0.0.1:"+tlsPort+", MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
+    "--ignore-certificate-errors-spki-list="+pin,"--no-proxy-server",
     "--remote-debugging-address=127.0.0.1","--remote-debugging-port=0","--user-data-dir="+profile,"about:blank"],process.env);
   const debugPort=await until(async()=>{
     const value=Number((await readFile(join(profile,"DevToolsActivePort"),"utf8")).split("\n")[0]);
@@ -73,45 +116,6 @@ try {
   const pending=new Map(),exceptions=[],external=[],badResponses=[],interceptErrors=[];
   const interceptPending=new Set(), cancelledNetworkRequests=new Set(), networkInFlight=new Set();
   const documentResponses=new Map();
-  // Emulate the public origin using only the loopback built app. No DNS,
-  // Google scripts, supplier traffic or real production site is contacted.
-  const publicOrigin="https://www.airportridefinder.com";
-  const tagUrl="https://www.googletagmanager.com/gtag/js?id=G-Y7CJTR9LW1";
-  let canonicalTest=false, tagLoads=0;
-  const canonicalResponses=[], boundaryErrors=[];
-  function localCanonicalResponse(request) {
-    const url=new URL(request.url);
-    return new Promise((resolve,reject)=>{
-      const headers=Object.fromEntries(Object.entries(request.headers).filter(([key])=>
-        !["host","content-length","accept-encoding","connection","transfer-encoding"].includes(key.toLowerCase())));
-      headers.Host=url.host;
-      headers["Accept-Encoding"]="identity";
-      // This trusted local test relay terminates the simulated HTTPS connection.
-      // Reproduce the scheme header of the actual reverse proxy; never change
-      // the incoming browser Origin or relax production RPC checks.
-      headers["X-Forwarded-Proto"]="https";
-      const req=httpRequest({hostname:"127.0.0.1",port,path:url.pathname+url.search,method:request.method,headers},res=>{
-        const chunks=[];
-        res.on("data",chunk=>chunks.push(chunk));res.on("error",reject);
-        res.on("end",()=>{
-          const responseHeaders=[];
-          for(let i=0;i<res.rawHeaders.length;i+=2){
-            const name=res.rawHeaders[i], value=res.rawHeaders[i+1];
-            if(!["connection","transfer-encoding","content-length","keep-alive"].includes(name.toLowerCase()))
-              responseHeaders.push({name,value});
-          }
-          const body=Buffer.concat(chunks);
-          canonicalResponses.push({method:request.method,path:url.pathname,status:res.statusCode,
-            type:String(res.headers["content-type"]??"").split(";")[0],
-            bytes:body.length, rpc: url.pathname.startsWith("/_serverFn"),
-            originMatches: !headers.Origin && !headers.origin || (headers.Origin??headers.origin)===publicOrigin});
-          resolve({responseCode:res.statusCode,responseHeaders,body:body.toString("base64")});
-        });
-      });
-      req.setTimeout(10000,()=>req.destroy(Error("canonical loopback request timed out")));
-      req.on("error",reject);req.end(request.postData);
-    });
-  }
   let lastNetworkActivity=Date.now();
   function networkActivity(){lastNetworkActivity=Date.now();}
   async function drainNetwork(){
@@ -160,12 +164,10 @@ try {
     if(m.method==="Fetch.requestPaused"){
       const {requestId,request,networkId}=m.params;
       const origin=new URL(request.url).origin;
-      const allowedLocal=origin===base, stubFont=origin==="https://fonts.googleapis.com";
+      const allowedLocal=origin===base || (canonicalTest && origin===publicOrigin), stubFont=origin==="https://fonts.googleapis.com";
       networkActivity();
       let action;
-      if(canonicalTest && origin===publicOrigin){
-        action=localCanonicalResponse(request).then(response=>cdp("Fetch.fulfillRequest",{requestId,...response}));
-      }else if(canonicalTest && request.url===tagUrl){
+      if(canonicalTest && request.url===tagUrl){
         tagLoads++;
         // Record the actual script request but use an inert tag. Inspect
         // dataLayer separately; this is not Google's network payload.
@@ -367,6 +369,10 @@ try {
   await consentSnapshot("after navigation to home");
   assert.equal(await evaluate("document.body.innerText.includes(\"This page didn't load\")"),false,"canonical navigation failed; inspect CONSENT_DIAGNOSTIC");
   assert.ok(canonicalResponses.every(r=>r.status<400),"canonical local relay returned an HTTP error");
+  const navigationRpc=canonicalResponses.filter(r=>r.rpc);
+  assert.ok(navigationRpc.length>0,"navigation must exercise real same-origin RPC");
+  assert.ok(navigationRpc.every(r=>r.fetchSite==="same-origin" && r.status===200),
+    "actual Chromium same-origin metadata and successful RPC required");
   await openPreferences("withdraw preferences");
   await consentSnapshot("withdraw panel opened");
   await button("Reject analytics");
@@ -487,6 +493,7 @@ try {
 } finally {
   ws?.close();
   for(const child of children.reverse())await stop(child);
+  if(tlsProxy){tlsProxy.closeAllConnections();await new Promise(resolve=>tlsProxy.close(resolve));}
   // Chromium subprocesses can finish flushing cache after the parent exits.
   // Retry transient filesystem races, but still fail if cleanup cannot finish.
   await rm(profile,{recursive:true,force:true,maxRetries:10,retryDelay:150});
