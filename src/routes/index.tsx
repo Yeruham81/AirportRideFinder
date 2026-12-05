@@ -82,6 +82,7 @@ function Index() {
       <section className="relative overflow-hidden">
         <img
           src={heroImage}
+          fetchPriority="high"
           alt=""
           width={1920}
           height={800}

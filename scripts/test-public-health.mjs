@@ -38,3 +38,8 @@ test("persistent index regression and failed request are detected",async()=>{
   assert.ok(!JSON.stringify(results).includes("private details"));
   assert.equal(results.filter(r=>r.failed.length).length,2);
 });
+
+test("apex redirect must not carry noindex",async()=>{
+  const results=await runHealth({fetchImpl:async(url)=>url==="https://airportridefinder.com/"?new Response(null,{status:308,headers:{location:BASE+"/","x-robots-tag":"noindex, nofollow"}}):response(url),retryDelay:async()=>{}});
+  assert.deepEqual(results.find(r=>r.name==="apex redirect").failed,["no blocking robots header on homepage redirect"]);
+});

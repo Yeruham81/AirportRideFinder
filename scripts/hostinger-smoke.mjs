@@ -324,6 +324,8 @@ await withServer({
   assert.equal(tagValue("meta","name","twitter:image","content"),image.href);
   assert.equal(tagValue("meta","property","og:image:type","content"),"image/jpeg");
   assert.equal(tagValue("meta","name","twitter:image:alt","content"),tagValue("meta","property","og:image:alt","content"));
+  const heroTag=[...home.body.matchAll(/<img\b[^>]*>/gi)].map(m=>m[0]).find(tag=>tag.includes(image.pathname));
+  assert.ok(heroTag && /fetchpriority="high"/i.test(heroTag),"SSR hero must be high priority");
   const imageResponse=await fetch(base+image.pathname);
   assert.equal(imageResponse.status,200);
   assert.match(imageResponse.headers.get("content-type")??"",/image\/jpeg/);
@@ -376,7 +378,6 @@ await withServer({
     ["www.airportridefinder.com","/nonexistent-release-check",404],
     ["www.airportridefinder.com","/__arf-budget-probe",404],
     ["sleek-darkslateblue-narwhal-07.hostingersite.com","/",200],
-    ["airportridefinder.com","/",308],
   ]){
     const r=await probe(host,"GET",path);
     assert.equal(r.status,status,host+path);
@@ -387,5 +388,13 @@ await withServer({
       assert.doesNotMatch(r.body,/<meta\b[^>]*property="og:image"/i);
     }
   }
-  console.log("PASS explicit SEO release limited to canonical successful landing");
+  for(const method of ["GET","HEAD"]){
+    const redirect=await probe("airportridefinder.com",method,"/");
+    assert.equal(redirect.status,308);
+    assert.equal(redirect.headers.location,origin+"/");
+    assert.equal(redirect.headers["x-robots-tag"],undefined,"released apex home redirect must not send noindex");
+    assert.match(redirect.headers["cache-control"]??"",/no-store/);
+    assert.equal(redirect.headers["strict-transport-security"],"max-age=300");
+  }
+  console.log("PASS explicit SEO release limited to canonical successful landing; clean apex homepage redirect");
 });
