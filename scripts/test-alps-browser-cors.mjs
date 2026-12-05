@@ -8,7 +8,7 @@ import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { build } from "vite";
 
-const base="https://sleek-darkslateblue-narwhal-07.hostingersite.com";
+const base="https://www.airportridefinder.com";
 const supplier="https://booking.alps2alps.com";
 const paths=new Map([
   ["/api/resource/routes",1],
@@ -101,14 +101,14 @@ try {
     return r.result.value;
   }
   await cdp("Page.navigate",{url:base+"/"});
-  await until(async()=>docStatus===200&&await evaluate("document.readyState==='complete'&&location.origin==="+JSON.stringify(base)),"staging HTTPS page");
+  await until(async()=>docStatus===200&&await evaluate("document.readyState==='complete'&&location.origin==="+JSON.stringify(base)),"production HTTPS page");
   const disabled=await evaluate("document.body.innerText.includes('Live search is being prepared') && !!document.querySelector('form fieldset:disabled')");
-  assert.equal(disabled,true,"staging public search must remain disabled");
+  assert.equal(disabled,true,"production public search must remain disabled");
   assert.deepEqual(unexpected,[],"unexpected requests before probe");
   phase="probe";
   const date=new Date(Date.now()+21*86400000).toISOString().slice(0,10);
   // Execute the same current public client code, bundled in memory, on the
-  // actual staging document origin. No spoofed Origin or disabled CORS.
+  // actual production document origin. No spoofed Origin or disabled CORS.
   const exercise=(async(api,date)=>{
     const catalog=await api.fetchAlpsRouteCatalog({timeoutMs:12000});
     const locations=await api.fetchAlpsLocations("Geneva",{timeoutMs:12000});
@@ -148,12 +148,12 @@ try {
   assert.equal(report.quote.status,"ok","quote browser access");
   assert.ok(report.quote.offerCount>0&&report.quote.validatedVehicleLinkCount>0);
   assert.equal(counts.get("/api/public/v1/transfer-options"),2,"season and explicit quote");
-  console.log("PASS genuine browser CORS, catalog, location and quote on staging origin");
+  console.log("PASS genuine browser CORS, catalog, location and quote on production origin");
 }finally{
   ws?.close();
   if(chrome.pid&&chrome.exitCode===null&&chrome.signalCode===null){
     const exited=once(chrome,"exit");chrome.kill("SIGTERM");
     if(!await Promise.race([exited.then(()=>true),sleep(2000).then(()=>false)])){chrome.kill("SIGKILL");await exited;}
   }
-  await rm(profile,{recursive:true,force:true});
+  await rm(profile,{recursive:true,force:true,maxRetries:10,retryDelay:150});
 }

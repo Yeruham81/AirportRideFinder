@@ -778,3 +778,13 @@ required but not authentication. Other managed providers/previews remain
 locked. No flag or credential change, no supplier traffic authorized. Shared
 quota can be exhausted by abusive clients; not a per-visitor limit or daily
 supplier cap. Verify store and approve release separately.
+
+Joint public rollout preparation: Transferise and Alps2Alps are the only
+current LiveProviderIds. Enable both independently via explicit managed flags
+and the public master switch. Alps uses existing keyless browser API, not
+our server quota; verify CORS on the final origin with the bounded one-shot
+workflow while search is locked. Transferise retains shared durable quota.
+GetTransfer route_info lacks verified booking URL, baggage and expiry;
+Intui preview lacks verified affiliate links and public location mapping.
+Do not present diagnostic prices as actionable offers. Keep their private
+previews locked. No environment or credential changes in this commit.

@@ -25,9 +25,17 @@ const managedTransferiseEnabled = () =>
   isManagedHosting() &&
   process.env["ARF_MANAGED_TRANSFERISE_PUBLIC_ENABLED"] === "true" &&
   process.env["TRANSFERISE_PUBLIC_ENABLED"] === "true";
-const enabled = () =>
-  process.env["PUBLIC_TRANSFER_SEARCH_ENABLED"] === "true" &&
-  (providerAccessPermitted() || managedTransferiseEnabled());
+const publicSearchEnabled = () => process.env["PUBLIC_TRANSFER_SEARCH_ENABLED"] === "true";
+const transferiseEnabled = () =>
+  publicSearchEnabled() && (providerAccessPermitted() || managedTransferiseEnabled());
+// The keyless Alps public API is called directly by the visitor's browser.
+// It never passes through our credentialed server RPC or SQLite quotas.
+const alpsEnabled = () =>
+  publicSearchEnabled() &&
+  (isManagedHosting()
+    ? process.env["ARF_MANAGED_ALPS_PUBLIC_ENABLED"] === "true" &&
+      process.env["ALPS2ALPS_PUBLIC_ENABLED"] === "true"
+    : process.env["ALPS2ALPS_PUBLIC_ENABLED"] !== "false");
 // Production ingress cannot authenticate visitor IP. Use one shared, fixed
 // quota identity, never a user-controlled header. Existing SQLite global
 // and per-identity buckets now cap all managed users together (6 quotes /
@@ -39,7 +47,7 @@ const transferiseReady = () =>
 const providerKey = () => process.env["TRANSFERISE_PRODUCTION_API_KEY"];
 async function guard(action: "places" | "quote") {
   headers();
-  if (!enabled() || !transferiseReady()) return "unavailable";
+  if (!transferiseEnabled() || !transferiseReady()) return "unavailable";
   if (isManagedHosting()) {
     // Origin/host checks reduce accidental cross-site use, not authentication.
     // Direct-origin requests still share exactly the same durable quota.
@@ -58,11 +66,9 @@ export const getLiveSearchAvailability = createServerFn({ method: "POST" }).hand
   async (): Promise<LiveSearchAvailability> => {
     headers();
     const providers: LiveProviderId[] = [];
-    if (enabled()) {
-      if (transferiseReady()) providers.push("transferise");
-      if (!isManagedHosting() && process.env["ALPS2ALPS_PUBLIC_ENABLED"] !== "false") providers.push("alps2alps");
-    }
-    return { enabled: enabled() && providers.length > 0, providers };
+    if (transferiseEnabled() && transferiseReady()) providers.push("transferise");
+    if (alpsEnabled()) providers.push("alps2alps");
+    return { enabled: providers.length > 0, providers };
   },
 );
 

@@ -113,3 +113,11 @@ explicit flags and valid production credential required; absence of durable
 store denies access. No other providers or previews unlocked. Require operator
 approval and production store validation before setting flags. Risks remain:
 quota exhaustion, no daily supplier cap, origin bypass and unverified IPv6.
+
+Joint rollout approved: prepare the two public-ready providers together.
+Require successful final-origin Alps CORS (max four read-only GETs) and
+Transferise durable-store verification before enabling flags in hosting.
+Public master switch plus each provider switch and managed opt-in required.
+Alps browser requests do not consume server SQLite quota. GetTransfer and
+Intui need actionable offer and booking-link integration before public use;
+remain locked. No other provider or SEO release in this change.

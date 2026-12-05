@@ -61,6 +61,7 @@ beforeEach(() => {
   vi.stubEnv("ARF_CLIENT_ID_SECRET", undefined);
   vi.stubEnv("ARF_MANAGED_NODE", undefined);
   vi.stubEnv("ARF_MANAGED_TRANSFERISE_PUBLIC_ENABLED", undefined);
+  vi.stubEnv("ARF_MANAGED_ALPS_PUBLIC_ENABLED", undefined);
   vi.stubEnv("PUBLIC_TRANSFER_SEARCH_ENABLED", "true");
   vi.stubEnv("TRANSFERISE_PRODUCTION_API_KEY", KEY);
   vi.stubEnv("TRANSFERISE_PUBLIC_ENABLED", undefined);
@@ -113,6 +114,23 @@ describe("Public production gateway", () => {
     publicBudget.mockReturnValue(false);
     expect(await searchLiveTransferise({data:INPUT})).toEqual({kind:"error",code:"rate_limited"});
     expect(mock.quote).toHaveBeenCalledTimes(4);
+  });
+  it("allows independent and simultaneous opt-in for the two public-ready providers only", async () => {
+    vi.stubEnv("ARF_MANAGED_NODE", "true");
+    vi.stubEnv("ARF_MANAGED_ALPS_PUBLIC_ENABLED", "true");
+    expect(await getLiveSearchAvailability()).toEqual({enabled:false,providers:[]});
+    vi.stubEnv("ALPS2ALPS_PUBLIC_ENABLED", "true");
+    expect(await getLiveSearchAvailability()).toEqual({enabled:true,providers:["alps2alps"]});
+    expect(await searchLiveTransferise({data:INPUT})).toEqual({kind:"error",code:"unavailable"});
+    vi.stubEnv("ARF_MANAGED_TRANSFERISE_PUBLIC_ENABLED", "true");
+    vi.stubEnv("TRANSFERISE_PUBLIC_ENABLED", "true");
+    expect(await getLiveSearchAvailability()).toEqual({enabled:true,providers:["transferise","alps2alps"]});
+    vi.stubEnv("ALPS2ALPS_PUBLIC_ENABLED", "false");
+    expect(await getLiveSearchAvailability()).toEqual({enabled:true,providers:["transferise"]});
+    vi.stubEnv("PUBLIC_TRANSFER_SEARCH_ENABLED", "false");
+    expect(await getLiveSearchAvailability()).toEqual({enabled:false,providers:[]});
+    expect(mock.quote).not.toHaveBeenCalled();
+    expect(mock.places).not.toHaveBeenCalled();
   });
   it("defaults off even when live secrets exist and does not expose credential values", async () => {
     vi.stubEnv("PUBLIC_TRANSFER_SEARCH_ENABLED", undefined);
