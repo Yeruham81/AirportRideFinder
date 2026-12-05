@@ -347,11 +347,24 @@ await withServer({
   assert.equal(graph["@graph"][1].name,"AirportRideFinder");
   assert.equal(graph["@graph"][3].serviceType,"Airport transfer comparison");
   assert.doesNotMatch(JSON.stringify(graph),/TaxiService|AggregateRating|SearchAction|bookingUrl/);
+  // robots.txt is a static Nitro asset selected at BUILD time, independently
+  // of the runtime indexing flags above. CI executes this script with both
+  // locked and explicitly released builds, passing the matching build flag.
   const robots=await probe("www.airportridefinder.com","GET","/robots.txt");
-  assert.equal(robots.body,await readFile("public/robots.txt","utf8"));
-  assert.match(robots.body,/Disallow: \/search/);
-  assert.match(robots.body,/Disallow: \/_serverFn/);
+  assert.equal(robots.status,200);
+  const sourceRules=await readFile("public/robots.txt","utf8");
+  if(process.env.ARF_INDEXING_ENABLED==="true"){
+    assert.equal(robots.body,sourceRules,"released build must serve the public rules");
+    assert.match(robots.body,/Disallow: \/search/);
+    assert.match(robots.body,/Disallow: \/_serverFn/);
+    assert.match(robots.body,/Sitemap: https:\/\/www\.airportridefinder\.com\/sitemap\.xml/);
+    console.log("PASS public robots.txt from explicitly released build");
+  }else{
+    assert.equal(robots.body,"User-agent: *\nDisallow: /\n","locked build remains blocked despite runtime flag");
+    console.log("PASS locked robots.txt preserved despite runtime release flag");
+  }
   const sitemap=await probe("www.airportridefinder.com","GET","/sitemap.xml");
+  assert.equal(sitemap.status,200);
   assert.deepEqual([...sitemap.body.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m=>m[1]),[origin+"/"]);
   console.log("PASS SSR metadata, social image, favicon, JSON-LD, robots and sitemap");
   for(const [host,path,status] of [
