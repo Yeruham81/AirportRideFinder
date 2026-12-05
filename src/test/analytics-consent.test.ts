@@ -80,6 +80,12 @@ describe("custom transfer events", () => {
     const events = commands().filter(c=>c[0]==="event");
     expect(events.map(c=>c[1])).toEqual(["page_view","transfer_search","transfer_results","provider_click","filter_used","refresh_prices"]);
     expect(JSON.stringify(events)).not.toMatch(/PRIVATE_ADDRESS|PRIVATE_BOOKING_URL/);
+    const search = events.find(c => c[1] === "transfer_search")?.[2];
+    const click = events.find(c => c[1] === "provider_click")?.[2];
+    expect(search).toMatchObject({ search_currency: "EUR", passengers: 2, bags: 2 });
+    expect(click).toMatchObject({ search_currency: "EUR", provider: "transferise", vehicle_category: "minivan" });
+    expect(search).not.toHaveProperty("currency");
+    expect(click).not.toHaveProperty("currency");
     a.saveAnalyticsConsent("denied");
     expect(a.trackTransferEvent({name:"refresh_prices"})).toBe(false);
     expect(commands().filter(c=>c[0]==="event")).toEqual(events);

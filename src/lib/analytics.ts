@@ -145,7 +145,7 @@ export function trackTransferEvent(event: AnalyticsEvent): boolean {
       case "transfer_search": {
         const { passengers, bags, currency } = event.data;
         if (!count(passengers, 16) || passengers === 0 || !count(bags, 16) || !["EUR", "GBP", "USD"].includes(currency)) return false;
-        fields = { passengers, bags, currency };
+        fields = { passengers, bags, search_currency: currency };
         break;
       }
       case "transfer_results":
@@ -159,7 +159,7 @@ export function trackTransferEvent(event: AnalyticsEvent): boolean {
       case "provider_click": {
         const { provider, vehicle_category, currency } = event.data;
         if (!["transferise", "alps2alps"].includes(provider) || !categories.includes(vehicle_category) || !["EUR", "GBP", "USD"].includes(currency)) return false;
-        fields = { provider, vehicle_category, currency };
+        fields = { provider, vehicle_category, search_currency: currency };
         break;
       }
       case "filter_used":
