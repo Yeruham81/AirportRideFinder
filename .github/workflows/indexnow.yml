@@ -1,0 +1,73 @@
+name: Notify IndexNow after public release
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'public/3728c613f5afb86bfd29093dc8fe5cb4.txt'
+  workflow_dispatch:
+jobs:
+  submit:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    concurrency:
+      group: indexnow-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify public key and indexable canonical homepage, then notify once
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from "node:assert/strict";
+          import { setDefaultResultOrder } from "node:dns";
+          import { setDefaultAutoSelectFamily } from "node:net";
+          import { setTimeout as sleep } from "node:timers/promises";
+          setDefaultResultOrder("ipv4first");
+          setDefaultAutoSelectFamily(false);
+          const origin="https://www.airportridefinder.com";
+          const url=origin+"/";
+          const key="3728c613f5afb86bfd29093dc8fe5cb4";
+          const keyLocation=origin+"/"+key+".txt";
+          let ready=false;
+          for(let i=0;i<12;i++){
+            try{
+              const r=await fetch(keyLocation,{redirect:"manual",signal:AbortSignal.timeout(8000)});
+              const valid=r.status===200&&(await r.text()).trim()===key;
+              if(valid){ready=true;break;}
+              console.log("Waiting for public verification file:",r.status);
+            }catch{console.log("Verification file temporarily unreachable");}
+            if(i<11)await sleep(10000);
+          }
+          assert.ok(ready,"Public key file not verified; no IndexNow request sent.");
+          const home=await fetch(url,{redirect:"manual",signal:AbortSignal.timeout(15000)});
+          assert.equal(home.status,200);
+          assert.ok(!/\b(noindex|none)\b/i.test(home.headers.get("x-robots-tag")??""));
+          const html=await home.text();
+          const meta=[...html.matchAll(/<meta\b[^>]*>/gi)].map(x=>x[0]).filter(x=>/\bname=["']robots["']/i.test(x));
+          const canonical=[...html.matchAll(/<link\b[^>]*>/gi)].map(x=>x[0]).filter(x=>/\brel=["']canonical["']/i.test(x));
+          assert.equal(meta.length,1);
+          assert.match(meta[0],/\bcontent=["']index,\s*follow["']/i);
+          assert.equal(canonical.length,1);
+          assert.ok(canonical[0].includes('href="'+url+'"'));
+          const rules=await fetch(origin+"/robots.txt",{redirect:"manual",signal:AbortSignal.timeout(10000)});
+          assert.equal(rules.status,200);
+          const robots=await rules.text();
+          assert.ok(!/^Disallow:\s*\/\s*$/im.test(robots));
+          const sitemap=await fetch(origin+"/sitemap.xml",{redirect:"manual",signal:AbortSignal.timeout(10000)});
+          assert.equal(sitemap.status,200);
+          const urls=[...(await sitemap.text()).matchAll(/<loc>([^<]+)<\/loc>/g)].map(x=>x[1]);
+          assert.deepEqual(urls,[url],"Only current approved public homepage may be submitted.");
+          const result=await fetch("https://api.indexnow.org/indexnow",{
+            method:"POST",redirect:"manual",headers:{"content-type":"application/json; charset=utf-8"},
+            body:JSON.stringify({host:"www.airportridefinder.com",key,keyLocation,urlList:urls}),
+            signal:AbortSignal.timeout(15000)
+          });
+          console.log("INDEXNOW",JSON.stringify({status:result.status,submitted:urls}));
+          await result.body?.cancel();
+          assert.ok([200,202].includes(result.status),"IndexNow submission not accepted; inspect status before retrying.");
+          NODE
