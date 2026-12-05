@@ -21,6 +21,7 @@ jobs:
           node --input-type=module <<'NODE'
           import assert from "node:assert/strict";
           import { lookup, resolveNs } from "node:dns/promises";
+          import { spawnSync } from "node:child_process";
           import { setDefaultResultOrder } from "node:dns";
           import { setDefaultAutoSelectFamily } from "node:net";
           setDefaultResultOrder("ipv4first");
@@ -28,8 +29,29 @@ jobs:
           const base="https://www.airportridefinder.com";
           const apex="https://airportridefinder.com";
           const flags=[["/alps-preview",/Sandbox preview is disabled/],["/gettransfer-preview",/GetTransfer private preview is disabled/],["/gettransfer-production-preview",/Production preview is off/],["/intui-preview",/This preview is disabled/],["/transferise-preview",/Transferise preview is disabled/],["/transferise-production-preview",/Transferise preview is disabled/]];
-          console.log("Authoritative NS observation",await resolveNs("airportridefinder.com"));
-          for(const host of [base,apex])console.log("DNS families",host,[...new Set((await lookup(new URL(host).hostname,{all:true})).map(x=>x.family))]);
+          const ns=(await resolveNs("airportridefinder.com")).map(x=>x.toLowerCase().replace(/\.$/,"")).sort();
+          console.log("Authoritative NS observation",ns);
+          assert.deepEqual(ns,["aster.dns-parking.com","helios.dns-parking.com"],"expected approved Hostinger nameservers");
+          for(const host of [base,apex]){
+            const families=[...new Set((await lookup(new URL(host).hostname,{all:true})).map(x=>x.family))].sort();
+            console.log("DNS families",host,families);
+            assert.deepEqual(families,[4,6],"expected A and AAAA resolution");
+            for(const family of [4,6]){
+              const probe=spawnSync("curl",["--ipv"+family,"--noproxy","*","--silent","--show-error","--connect-timeout","4","--max-time","8","--dump-header","-","--output","/dev/null",host+"/"],{encoding:"utf8",timeout:10000});
+              const output=probe.stdout??"";
+              const code=Number(output.match(/^HTTP\/\S+\s+(\d{3})/im)?.[1]??0);
+              const edge=/^server:\s*hcdn\s*$/im.test(output)&&/^x-hcdn-request-id:\s*\S+/im.test(output);
+              console.log("NETWORK PREFLIGHT",JSON.stringify({host,family,exit:probe.status,http:code,cdn:edge,error:probe.status===0?null:(probe.stderr??probe.error?.message??"transport failure").trim()}));
+              if(family===6&&probe.status!==0){
+                console.log("PENDING: IPv6 transport unavailable from this runner; AAAA alone does not prove reachability");
+                continue;
+              }
+              assert.equal(probe.status,0,"network preflight failed: "+host+" IPv"+family);
+              assert.ok(host===base?code===200:[301,308].includes(code),"unexpected preflight HTTP status");
+              assert.ok(edge,"Hostinger CDN required on HTTPS preflight");
+              if(host===apex)assert.match(output,/^location:\s*https:\/\/www\.airportridefinder\.com\/\s*$/im);
+            }
+          }
           async function get(url){
             const r=await fetch(url,{redirect:"manual",signal:AbortSignal.timeout(12000)});
             console.log("HTTP",new URL(url).hostname,new URL(url).pathname,r.status);
@@ -77,8 +99,9 @@ jobs:
             }
             const age=r.headers.get("age");assert.ok(age===null||Number(age)===0);
             console.log("EDGE",JSON.stringify({cache:r.headers.get("x-hcdn-cache-status"),hsts:r.headers.get("strict-transport-security"),server:r.headers.get("server"),cdnRequestIdPresent:!!r.headers.get("x-hcdn-request-id")}));
-            if(!r.headers.get("x-hcdn-cache-status")&&!r.headers.get("x-hcdn-request-id"))
-              console.log("PENDING: response lacks observed Hostinger CDN markers; confirm live CDN routing separately");
+            assert.equal(r.headers.get("server")?.toLowerCase(),"hcdn","Hostinger CDN server marker");
+            assert.ok(r.headers.get("x-hcdn-request-id"),"Hostinger CDN request marker");
+            if(r.status===200)assert.equal(r.headers.get("x-hcdn-cache-status"),"DYNAMIC","dynamic HTML must not be cached");
           }
           // Require a direct response from the intended canonical hostname.
           const home=await get(base+"/");assert.equal(home.status,200);locked(home);

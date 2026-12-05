@@ -742,3 +742,12 @@ edge-wide canonical behavior separately if needed. No HSTS until live CDN
 and rollback compatibility verified; no production IP trust, supplier or
 SEO release changes. External verifier now requires canonical redirect and
 logs non-sensitive edge observations.
+
+Production locked verification #3 (47454297227) passed after DNS migration.
+Authoritative nameservers aster.dns-parking.com and helios.dns-parking.com;
+both hosts resolve IPv4 and IPv6. All sampled application responses observed
+server hcdn and request marker; dynamic HTML DYNAMIC. Canonical redirects,
+64 KiB limit, retired diagnostics and private paths passed. HSTS absent;
+robots override pending. Require approved DNS and CDN markers in subsequent
+checks, and distinguish IPv6 transport failure on CI from actual reachability.
+No supplier, origin-trust, app, DNS or hosting settings changes.

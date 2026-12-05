@@ -90,3 +90,10 @@ A DNS rollback and application rollback are different operations.
 
 No DNS changes, supplier enablement, production trust or SEO switch is
 performed by this document or its companion workflow.
+
+## Final-domain evidence (2026-12-05)
+Locked verification #3 (47454297227) passed through Hostinger CDN after the
+operator moved authoritative DNS. Both hosts resolve A and AAAA; IPv6
+transport and header behavior still require separate validation. HSTS absent;
+robots override pending. CDN headers are evidence of sampled public routing,
+not direct-origin isolation. Keep suppliers locked until ingress is verified.
