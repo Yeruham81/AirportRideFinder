@@ -191,6 +191,14 @@ await withServer({}, async () => {
     assert.match(legal, /Moshe Barak/);
     assert.match(legal, /href="mailto:contact@airportridefinder\.com"/);
     assert.doesNotMatch(legal, /admin@airportridefinder\.com/);
+    if (path === "/privacy-policy") {
+      assert.match(legal, /14 months/);
+      assert.match(legal, /up to 7 days/);
+      assert.match(legal, /within 12 months/);
+      for (const url of ["https://www.hostinger.com/legal/dpa", "https://business.safety.google/adsdatatransfers/", "https://www.zoho.com/privacy.html", "https://transferise.com/privacy/", "https://www.alps2alps.com/privacy/"]) {
+        assert.ok(legal.includes('href="'+url+'"'), "privacy reference "+url);
+      }
+    }
     assert.doesNotMatch(legal, /<script[^>]*src="https:\/\/www\.googletagmanager\.com/);
   }
   assert.match(home, /href="\/privacy-policy"/);

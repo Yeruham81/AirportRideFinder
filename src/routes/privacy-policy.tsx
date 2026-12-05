@@ -27,7 +27,7 @@ function PrivacyPolicy() {
       <LegalSection title="2. Transfer providers and affiliate links">
         <p>To suggest locations and request available offers, we send relevant search details to the participating providers. Our current public integrations are Transferise and Alps2Alps. Transferise requests are made through our server; Alps2Alps requests may be sent directly from your browser, exposing ordinary connection information such as your IP address to that provider.</p>
         <p>When you follow a booking link, the provider may receive travel details and a partner or referral identifier. We may receive a commission if you book through a referral link. Providers may use their own tracking technologies and process information independently under their own privacy policies.</p>
-        <p>Reservations, passenger contact details and payment information are handled on the provider's website, not through AirportRideFinder.</p>
+        <p>Reservations, passenger contact details and payment information are handled on the provider's website, not through AirportRideFinder. See the privacy notices of <a href="https://transferise.com/privacy/" className={legalLinkClass} rel="noreferrer" target="_blank">Transferise</a> and <a href="https://www.alps2alps.com/privacy/" className={legalLinkClass} rel="noreferrer" target="_blank">Alps2Alps</a>.</p>
       </LegalSection>
 
       <LegalSection title="3. Technical information and website operation">
@@ -45,8 +45,15 @@ function PrivacyPolicy() {
       </LegalSection>
 
       <LegalSection title="5. Retention and international processing">
-        <p>Search information is used to request and display offers; the comparison service has no customer booking-history account. Browser history, technical logs, provider records and analytics may persist separately. Operational request counters are time-limited. Analytics retention is governed by our property settings, and aggregated reports may be retained separately.</p>
-        <p>Hosting, analytics, email and transfer providers may process information in countries other than your own. The applicable transfer arrangements and safeguards depend on the recipient and the laws that apply.</p>
+        <p>Search information is used to request and display offers; we do not maintain a dedicated personal search-history or customer booking-history database. Browser history, technical logs and provider records may persist separately.</p>
+        <ul className="list-disc space-y-2 pl-6">
+          <li>Google Analytics: our property is configured to retain applicable user and event data for 14 months, without resetting the user-data retention period on new activity. Standard aggregated reports are not subject to the same retention setting.</li>
+          <li>Website access logs: Hostinger states that its website access logs are retained for up to 7 days. Separate application error and security logs are retained according to operational, security and troubleshooting needs and the hosting service's retention arrangements.</li>
+          <li>Request counters: operational counters use short expiry windows and expired entries are removed during subsequent budget operations.</li>
+          <li>Email correspondence: general enquiries are intended to be deleted within 12 months after resolution, unless longer retention is necessary for an ongoing matter, legal obligations, security or the establishment, exercise or defence of legal claims. Business correspondence is retained as needed for the relationship and applicable obligations.</li>
+        </ul>
+        <p>Hosting, analytics, email and transfer providers may process information in countries other than your own. Privacy and transfer arrangements depend on the recipient, location and applicable law. Where required, international transfers must be supported by appropriate legal mechanisms, such as an applicable adequacy decision or contractual safeguards.</p>
+        <p>Further information about the service providers' processing and transfer arrangements is available in the <a href="https://www.hostinger.com/legal/dpa" className={legalLinkClass} rel="noreferrer" target="_blank">Hostinger Data Processing Addendum</a>, <a href="https://business.safety.google/adsdatatransfers/" className={legalLinkClass} rel="noreferrer" target="_blank">Google international data transfer information</a> and <a href="https://www.zoho.com/privacy.html" className={legalLinkClass} rel="noreferrer" target="_blank">Zoho Privacy Policy</a>. You can contact us for information about the safeguards applicable to your data and how to obtain a copy where relevant.</p>
       </LegalSection>
 
       <LegalSection title="6. Your rights">
