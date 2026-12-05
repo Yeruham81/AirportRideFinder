@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:net";
+import { request as httpRequest } from "node:http";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -72,6 +73,35 @@ try {
   const pending=new Map(),exceptions=[],external=[],badResponses=[],interceptErrors=[];
   const interceptPending=new Set(), cancelledNetworkRequests=new Set(), networkInFlight=new Set();
   const documentResponses=new Map();
+  // Emulate the public origin using only the loopback built app. No DNS,
+  // Google scripts, supplier traffic or real production site is contacted.
+  const publicOrigin="https://www.airportridefinder.com";
+  const tagUrl="https://www.googletagmanager.com/gtag/js?id=G-Y7CJTR9LW1";
+  let canonicalTest=false, tagLoads=0;
+  function localCanonicalResponse(request) {
+    const url=new URL(request.url);
+    return new Promise((resolve,reject)=>{
+      const headers=Object.fromEntries(Object.entries(request.headers).filter(([key])=>
+        !["host","content-length","accept-encoding","connection","transfer-encoding"].includes(key.toLowerCase())));
+      headers.Host=url.host;
+      headers["Accept-Encoding"]="identity";
+      const req=httpRequest({hostname:"127.0.0.1",port,path:url.pathname+url.search,method:request.method,headers},res=>{
+        const chunks=[];
+        res.on("data",chunk=>chunks.push(chunk));res.on("error",reject);
+        res.on("end",()=>{
+          const responseHeaders=[];
+          for(let i=0;i<res.rawHeaders.length;i+=2){
+            const name=res.rawHeaders[i], value=res.rawHeaders[i+1];
+            if(!["connection","transfer-encoding","content-length","keep-alive"].includes(name.toLowerCase()))
+              responseHeaders.push({name,value});
+          }
+          resolve({responseCode:res.statusCode,responseHeaders,body:Buffer.concat(chunks).toString("base64")});
+        });
+      });
+      req.setTimeout(10000,()=>req.destroy(Error("canonical loopback request timed out")));
+      req.on("error",reject);req.end(request.postData);
+    });
+  }
   let lastNetworkActivity=Date.now();
   function networkActivity(){lastNetworkActivity=Date.now();}
   async function drainNetwork(){
@@ -115,7 +145,14 @@ try {
       const allowedLocal=origin===base, stubFont=origin==="https://fonts.googleapis.com";
       networkActivity();
       let action;
-      if(allowedLocal)action=cdp("Fetch.continueRequest",{requestId});
+      if(canonicalTest && origin===publicOrigin){
+        action=localCanonicalResponse(request).then(response=>cdp("Fetch.fulfillRequest",{requestId,...response}));
+      }else if(canonicalTest && request.url===tagUrl){
+        tagLoads++;
+        // Record the actual script request but use an inert tag. Inspect
+        // dataLayer separately; this is not Google's network payload.
+        action=cdp("Fetch.fulfillRequest",{requestId,responseCode:200,responseHeaders:[{name:"Content-Type",value:"application/javascript"}],body:Buffer.from("window.__arfMockTagLoaded=true;").toString("base64")});
+      }else if(allowedLocal)action=cdp("Fetch.continueRequest",{requestId});
       else if(stubFont){
         action=cdp("Fetch.fulfillRequest",{requestId,responseCode:200,responseHeaders:[{name:"Content-Type",value:"text/css"}],body:""});
       }else{
@@ -211,6 +248,61 @@ try {
   }
   await navigate("/browser-regression-not-found",404);
   assert.match(await evaluate("document.body.innerText"),/Page not found/);
+  // Canonical origin consent UI and real browser navigation with fake Google tag.
+  canonicalTest=true;
+  async function publicNavigate(path) {
+    await drainNetwork();
+    const target=publicOrigin+path;
+    const result=await cdp("Page.navigate",{url:target});
+    assert.equal(result.errorText,undefined);
+    await until(async()=>documentResponses.has(result.loaderId)&&await evaluate("document.readyState === 'complete' && location.href === "+JSON.stringify(target)),"canonical "+path,20000);
+    assert.equal(documentResponses.get(result.loaderId).status,200);
+    await drainNetwork();
+  }
+  const button=label=>evaluate("[...document.querySelectorAll('button')].find(el=>el.textContent.trim()==="+JSON.stringify(label)+")?.click()");
+  const visible=label=>evaluate("[...document.querySelectorAll('button')].some(el=>el.textContent.trim()==="+JSON.stringify(label)+")");
+  const queued=()=>evaluate("(window.dataLayer||[]).map(entry=>Array.from(entry))");
+  await publicNavigate("/");
+  await until(()=>visible("Reject analytics"),"hydrated consent controls");
+  assert.equal(tagLoads,0);
+  assert.deepEqual(await queued(),[]);
+  await button("Reject analytics");
+  await until(async()=>!(await visible("Reject analytics")),"consent rejection");
+  await drainNetwork();
+  assert.equal(tagLoads,0);
+  await publicNavigate("/search?fromq=ARF_PRIVATE_ADDRESS&toq=ARF_PRIVATE_DESTINATION");
+  await until(()=>visible("Cookie settings"),"saved rejection");
+  assert.equal(await visible("Accept analytics"),false);
+  assert.equal(tagLoads,0);
+  await button("Cookie settings");
+  await until(()=>visible("Accept analytics"),"reopened preferences");
+  await button("Accept analytics");
+  await until(()=>evaluate("window.__arfMockTagLoaded===true"),"stub tag loaded");
+  assert.equal(tagLoads,1);
+  let commands=await queued();
+  assert.equal(commands.filter(c=>c[0]==="event"&&c[1]==="page_view").length,1);
+  assert.equal(commands.find(c=>c[0]==="event")?.[2]?.page_location,publicOrigin+"/search");
+  assert.doesNotMatch(JSON.stringify(commands),/ARF_PRIVATE_ADDRESS|ARF_PRIVATE_DESTINATION/);
+  await evaluate("window.__arfAnalyticsSentinel=123;document.querySelector('a[aria-label=\"AirportRideFinder home\"]')?.click()");
+  await until(()=>evaluate("location.pathname==='/' && window.__arfAnalyticsSentinel===123"),"consented SPA navigation");
+  await until(async()=> (await queued()).filter(c=>c[0]==="event"&&c[1]==="page_view").length===2,"second page view");
+  assert.equal(tagLoads,1);
+  await button("Cookie settings");
+  await until(()=>visible("Reject analytics"),"withdraw preferences");
+  await button("Reject analytics");
+  await until(()=>evaluate("window['ga-disable-G-Y7CJTR9LW1']===true"),"measurement disabled");
+  await publicNavigate("/search?fromq=ARF_PRIVATE_ADDRESS");
+  await until(()=>visible("Cookie settings"),"withdrawal persisted");
+  assert.equal(tagLoads,1);
+  assert.deepEqual(await queued(),[]);
+  await publicNavigate("/intui-preview");
+  assert.equal(await visible("Cookie settings"),false);
+  assert.equal(tagLoads,1);
+  await drainNetwork();
+  assert.ok((await evaluate("window.__arfCspEvents||[]")).every(e=>e.disposition!=="enforce"));
+  canonicalTest=false;
+  console.log("PASS canonical browser consent, no tag before opt-in, sanitized SPA page views, persisted withdrawal, no real Google traffic");
+
   // Measure the actual managed build, not a development server. This is a
   // controlled loopback lab baseline, NOT Lighthouse/CrUX or deployed TTFB.
   // Cache disabled; warm server; Google Fonts CSS replaced by the interceptor.
