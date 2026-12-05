@@ -102,3 +102,14 @@ HSTS pilot: managed application responses on apex and www use max-age=300
 only, pending live verification through CDN. No subdomains or preload.
 Retain valid HTTPS during rollback; the header alone does not verify
 edge-generated/static responses. Longer HSTS requires separate approval.
+
+Operator decision: defer new session/CAPTCHA/WAF and additional quota layers.
+Hostinger reports direct origin HTTPS reachable and visitor IP not guaranteed.
+Do not enable production IP trust. A separate Transferise-only opt-in uses
+existing SQLite quotas with one fixed shared identity for all managed requests;
+6 quotes / 24 places per minute across all visitors plus global cost budget.
+This is a conservative shared cap, not per-client protection. All three
+explicit flags and valid production credential required; absence of durable
+store denies access. No other providers or previews unlocked. Require operator
+approval and production store validation before setting flags. Risks remain:
+quota exhaustion, no daily supplier cap, origin bypass and unverified IPv6.

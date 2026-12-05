@@ -55,6 +55,7 @@ beforeEach(async()=>{
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2031-01-01T12:00:00Z"));
   vi.stubEnv("ARF_MANAGED_NODE","true");
+  vi.stubEnv("ARF_MANAGED_TRANSFERISE_PUBLIC_ENABLED",undefined);
   for(const flag of flags)vi.stubEnv(flag,"true");
   for(const [key,value] of Object.entries({
     TRANSFERISE_PRODUCTION_API_KEY:"tfx_fake_managed_live",

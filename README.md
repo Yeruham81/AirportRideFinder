@@ -764,3 +764,17 @@ and edge-generated responses may bypass the application; edge-wide HSTS is
 not claimed. Preserve TLS on rollback; stop serving the pilot and let the
 short cached policy expire, or serve max-age=0 over valid HTTPS if needed.
 No supplier access, DNS, IP trust or SEO changes.
+
+Production HSTS pilot verified by external run #5 (47455170571), CI #234.
+Hostinger support reports direct-origin HTTPS reachable, no guarantee of
+trusted X-Real-IP or universal loopback peer, WAF disabled, IPv6 transport
+unverified. Operator deferred additional security infrastructure. Prepare
+Transferise-only managed public opt-in (ARF_MANAGED_TRANSFERISE_PUBLIC_ENABLED
+plus existing PUBLIC_TRANSFER_SEARCH_ENABLED and TRANSFERISE_PUBLIC_ENABLED,
+all explicit true) using the existing durable SQLite quota with a fixed shared
+identity: 6 quotes / 24 places per minute across all visitors, plus existing
+weighted global limit. No proxy header trust. Canonical host and origin
+required but not authentication. Other managed providers/previews remain
+locked. No flag or credential change, no supplier traffic authorized. Shared
+quota can be exhausted by abusive clients; not a per-visitor limit or daily
+supplier cap. Verify store and approve release separately.

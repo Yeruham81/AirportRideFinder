@@ -5,6 +5,7 @@ const mock = vi.hoisted(() => ({
   quote: vi.fn(),
   origin: "https://www.airportridefinder.com",
   ip: "192.0.2.1",
+  host: "www.airportridefinder.com",
 }));
 vi.mock("@tanstack/react-start", () => ({
   createServerFn: () => {
@@ -21,7 +22,7 @@ vi.mock("@tanstack/react-start", () => ({
   },
 }));
 vi.mock("@tanstack/react-start/server", () => ({
-  getRequest: () => new Request("https://www.airportridefinder.com/", {
+  getRequest: () => new Request("https://" + mock.host + "/", {
     headers: mock.ip ? { "cf-connecting-ip": mock.ip } : {},
   }),
   getRequestHeader: (name: string) =>
@@ -56,8 +57,10 @@ beforeEach(() => {
   resetPublicSearchBudgetForTests();
   mock.origin = "https://www.airportridefinder.com";
   mock.ip = "192.0.2.1";
+  mock.host = "www.airportridefinder.com";
   vi.stubEnv("ARF_CLIENT_ID_SECRET", undefined);
   vi.stubEnv("ARF_MANAGED_NODE", undefined);
+  vi.stubEnv("ARF_MANAGED_TRANSFERISE_PUBLIC_ENABLED", undefined);
   vi.stubEnv("PUBLIC_TRANSFER_SEARCH_ENABLED", "true");
   vi.stubEnv("TRANSFERISE_PRODUCTION_API_KEY", KEY);
   vi.stubEnv("TRANSFERISE_PUBLIC_ENABLED", undefined);
@@ -66,6 +69,7 @@ beforeEach(() => {
   mock.quote.mockResolvedValue({ kind: "ok", offers: [], bookingUrl: null });
 });
 afterEach(() => {
+  delete (globalThis as unknown as Record<symbol, unknown>)[Symbol.for("arf.managed-budget.v1")];
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.useRealTimers();
@@ -79,6 +83,36 @@ describe("Public production gateway", () => {
     expect(await searchLiveTransferise({ data: INPUT })).toMatchObject({ kind: "error", code: "unavailable" });
     expect(mock.places).not.toHaveBeenCalled();
     expect(mock.quote).not.toHaveBeenCalled();
+  });
+  it("opts in only Transferise, denies absent durable quota, and never trusts forwarded identity", async () => {
+    vi.stubEnv("ARF_MANAGED_NODE", "true");
+    vi.stubEnv("ARF_MANAGED_TRANSFERISE_PUBLIC_ENABLED", "true");
+    expect(await getLiveSearchAvailability()).toEqual({ enabled: false, providers: [] });
+    vi.stubEnv("TRANSFERISE_PUBLIC_ENABLED", "true");
+    vi.stubEnv("ALPS2ALPS_PUBLIC_ENABLED", "true");
+    expect(await getLiveSearchAvailability()).toEqual({ enabled: true, providers: ["transferise"] });
+    expect(await searchLiveTransferise({ data: INPUT })).toEqual({kind:"error",code:"rate_limited"});
+    expect(mock.quote).not.toHaveBeenCalled();
+    const publicBudget = vi.fn(() => true);
+    (globalThis as unknown as Record<symbol, unknown>)[Symbol.for("arf.managed-budget.v1")] = { publicBudget };
+    for (const ip of ["", "8.8.8.8", "1.1.1.1", "invalid"]) {
+      mock.ip = ip;
+      await searchLiveTransferise({data: INPUT});
+    }
+    expect(mock.quote).toHaveBeenCalledTimes(4);
+    expect(publicBudget.mock.calls).toHaveLength(4);
+    expect(publicBudget).toHaveBeenCalledWith("0".repeat(64), "quote", Date.now());
+    expect(publicBudget.mock.calls.every(args => JSON.stringify(args) === JSON.stringify(["0".repeat(64),"quote",Date.now()]))).toBe(true);
+    mock.host = "airportridefinder.com";
+    expect(await searchLiveTransferise({data: INPUT})).toEqual({kind:"error",code:"forbidden"});
+    mock.host = "www.airportridefinder.com";
+    mock.origin = "https://airportridefinder.lovable.app";
+    expect(await getLiveTransferisePlaces({data:{query:"Antalya"}})).toEqual({kind:"error",code:"forbidden"});
+    expect(publicBudget).toHaveBeenCalledTimes(4);
+    mock.origin = "https://www.airportridefinder.com";
+    publicBudget.mockReturnValue(false);
+    expect(await searchLiveTransferise({data:INPUT})).toEqual({kind:"error",code:"rate_limited"});
+    expect(mock.quote).toHaveBeenCalledTimes(4);
   });
   it("defaults off even when live secrets exist and does not expose credential values", async () => {
     vi.stubEnv("PUBLIC_TRANSFER_SEARCH_ENABLED", undefined);

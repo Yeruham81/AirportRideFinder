@@ -1,6 +1,6 @@
 /** Public read-only quote gateway. Booking and payment remain on the provider website. */
 import { createServerFn } from "@tanstack/react-start";
-import { providerAccessPermitted } from "./managed-hosting-policy.server";
+import { isManagedHosting, providerAccessPermitted } from "./managed-hosting-policy.server";
 import { getRequest, getRequestHeader, setResponseHeader } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { isTransferiseProductionKey } from "@/providers/transferise/production";
@@ -19,7 +19,20 @@ import type { LiveSearchAvailability, LiveProviderId } from "@/domain/live";
 function headers() {
   setResponseHeader("Cache-Control", "no-store, private");
 }
-const enabled = () => providerAccessPermitted() && process.env["PUBLIC_TRANSFER_SEARCH_ENABLED"] === "true";
+// Explicit operator opt-in for Transferise only. Do not weaken the common
+// providerAccessPermitted gate used by the private previews and other providers.
+const managedTransferiseEnabled = () =>
+  isManagedHosting() &&
+  process.env["ARF_MANAGED_TRANSFERISE_PUBLIC_ENABLED"] === "true" &&
+  process.env["TRANSFERISE_PUBLIC_ENABLED"] === "true";
+const enabled = () =>
+  process.env["PUBLIC_TRANSFER_SEARCH_ENABLED"] === "true" &&
+  (providerAccessPermitted() || managedTransferiseEnabled());
+// Production ingress cannot authenticate visitor IP. Use one shared, fixed
+// quota identity, never a user-controlled header. Existing SQLite global
+// and per-identity buckets now cap all managed users together (6 quotes /
+// 24 places per minute). This is a shared quota, not a client identity.
+const MANAGED_SHARED_BUDGET = "0".repeat(64);
 const transferiseReady = () =>
   process.env["TRANSFERISE_PUBLIC_ENABLED"] !== "false" &&
   isTransferiseProductionKey(process.env["TRANSFERISE_PRODUCTION_API_KEY"]?.trim());
@@ -27,6 +40,13 @@ const providerKey = () => process.env["TRANSFERISE_PRODUCTION_API_KEY"];
 async function guard(action: "places" | "quote") {
   headers();
   if (!enabled() || !transferiseReady()) return "unavailable";
+  if (isManagedHosting()) {
+    // Origin/host checks reduce accidental cross-site use, not authentication.
+    // Direct-origin requests still share exactly the same durable quota.
+    if (getRequestHeader("origin") !== "https://www.airportridefinder.com" ||
+        new URL(getRequest().url).hostname !== "www.airportridefinder.com") return "forbidden";
+    return consumePublicSearchBudget(MANAGED_SHARED_BUDGET, action) ? null : "rate_limited";
+  }
   if (!allowedPublicOrigin(getRequestHeader("origin"), process.env["NODE_ENV"] === "development"))
     return "forbidden";
   const client = await clientBudgetKey(getRequest());
@@ -40,7 +60,7 @@ export const getLiveSearchAvailability = createServerFn({ method: "POST" }).hand
     const providers: LiveProviderId[] = [];
     if (enabled()) {
       if (transferiseReady()) providers.push("transferise");
-      if (process.env["ALPS2ALPS_PUBLIC_ENABLED"] !== "false") providers.push("alps2alps");
+      if (!isManagedHosting() && process.env["ALPS2ALPS_PUBLIC_ENABLED"] !== "false") providers.push("alps2alps");
     }
     return { enabled: enabled() && providers.length > 0, providers };
   },
