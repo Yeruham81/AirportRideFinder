@@ -150,11 +150,18 @@ await withServer({}, async () => {
     assert.equal(redirect.headers.location,"https://www.airportridefinder.com/search?test=1");
     assert.match(redirect.headers["cache-control"]??"",/no-store/);
     assert.match(redirect.headers["x-robots-tag"]??"",/noindex/);
+    assert.equal(redirect.headers["strict-transport-security"],"max-age=300");
   }
   const canonical = await requestWithHost("www.airportridefinder.com","GET","/search");
   assert.equal(canonical.status,200,"canonical host must not redirect");
+  assert.equal(canonical.headers["strict-transport-security"],"max-age=300");
   const retiredApex = await requestWithHost("airportridefinder.com","GET","/__arf-ip-diagnostic");
   assert.equal(retiredApex.status,404,"retired diagnostic takes precedence");
+  assert.equal(retiredApex.headers["strict-transport-security"],"max-age=300");
+  for (const host of ["localhost","sleek-darkslateblue-narwhal-07.hostingersite.com","airportridefinder.com.invalid"]) {
+    const other = await requestWithHost(host,"GET","/");
+    assert.equal(other.headers["strict-transport-security"],undefined,"HSTS must not affect unrelated or temporary hosts");
+  }
   const home = await check("/");
   assert.match(home, /Compare Airport Transfer Prices Worldwide/);
   assert.match(home, /content="noindex, nofollow"/i);

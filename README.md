@@ -751,3 +751,16 @@ server hcdn and request marker; dynamic HTML DYNAMIC. Canonical redirects,
 robots override pending. Require approved DNS and CDN markers in subsequent
 checks, and distinguish IPv6 transport failure on CI from actual reachability.
 No supplier, origin-trust, app, DNS or hosting settings changes.
+
+Production locked verification #4 (47454652975) and CI #233 passed. Both
+IPv4 probes returned expected HTTPS status and CDN markers; both IPv6 TCP
+probes failed immediately from the runner, so IPv6 remains unverified.
+Add a five-minute HSTS pilot (max-age=300) to managed application responses
+on the exact two production hostnames, including apex redirects and RPC
+errors. Browsers ignore HSTS on HTTP; no reliance on forwarded TLS headers.
+No includeSubDomains/preload. Local smoke tests verify host scoping and the
+external verifier requires the exact header over public HTTPS. Static assets
+and edge-generated responses may bypass the application; edge-wide HSTS is
+not claimed. Preserve TLS on rollback; stop serving the pilot and let the
+short cached policy expire, or serve max-age=0 over valid HTTPS if needed.
+No supplier access, DNS, IP trust or SEO changes.

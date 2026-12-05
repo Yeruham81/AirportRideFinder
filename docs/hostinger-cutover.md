@@ -97,3 +97,8 @@ operator moved authoritative DNS. Both hosts resolve A and AAAA; IPv6
 transport and header behavior still require separate validation. HSTS absent;
 robots override pending. CDN headers are evidence of sampled public routing,
 not direct-origin isolation. Keep suppliers locked until ingress is verified.
+
+HSTS pilot: managed application responses on apex and www use max-age=300
+only, pending live verification through CDN. No subdomains or preload.
+Retain valid HTTPS during rollback; the header alone does not verify
+edge-generated/static responses. Longer HSTS requires separate approval.

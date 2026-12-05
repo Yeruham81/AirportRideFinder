@@ -99,6 +99,7 @@ jobs:
             }
             const age=r.headers.get("age");assert.ok(age===null||Number(age)===0);
             console.log("EDGE",JSON.stringify({cache:r.headers.get("x-hcdn-cache-status"),hsts:r.headers.get("strict-transport-security"),server:r.headers.get("server"),cdnRequestIdPresent:!!r.headers.get("x-hcdn-request-id")}));
+            assert.equal(r.headers.get("strict-transport-security"),"max-age=300","production HSTS pilot");
             assert.equal(r.headers.get("server")?.toLowerCase(),"hcdn","Hostinger CDN server marker");
             assert.ok(r.headers.get("x-hcdn-request-id"),"Hostinger CDN request marker");
             if(r.status===200)assert.equal(r.headers.get("x-hcdn-cache-status"),"DYNAMIC","dynamic HTML must not be cached");
@@ -115,6 +116,7 @@ jobs:
             const a=await get(apex+path);
             assert.ok([301,308].includes(a.status),"permanent apex redirect required");
             assert.equal(new URL(a.headers.get("location"),apex).href,base+path);
+            assert.equal(a.headers.get("strict-transport-security"),"max-age=300","apex HSTS pilot");
             await a.body?.cancel();
           }
           for(const origin of [base,apex]){

@@ -73,7 +73,7 @@ const MANAGED_PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=(), pa
 // Independent of provider flags. All application responses on the managed
 // staging runtime remain non-indexable and uncacheable. Nitro serves static
 // immutable assets separately; do not overwrite their asset cache policy.
-function managedResponse(response: Response): Response {
+function managedResponse(request: Request, response: Response): Response {
   if (!isManagedHosting()) return response;
   const headers = new Headers(response.headers);
   headers.set("X-Robots-Tag", "noindex, nofollow");
@@ -84,8 +84,14 @@ function managedResponse(response: Response): Response {
   headers.set("Permissions-Policy", MANAGED_PERMISSIONS_POLICY);
   headers.set("Content-Security-Policy", MANAGED_CSP);
   headers.set("Content-Security-Policy-Report-Only", MANAGED_CSP_REPORT_ONLY);
-  // HSTS belongs at the verified HTTPS boundary. Do not infer TLS from an
-  // unverified forwarded header or pin a temporary shared hosting hostname.
+  // Pilot HSTS on the two verified public TLS hostnames only. The browser
+  // processes this header only over authenticated HTTPS; it ignores it on
+  // HTTP. Do not infer the TLS scheme from client-supplied proxy headers.
+  // Short lifetime preserves a bounded rollback window; no subdomain/preload.
+  const hostname = new URL(request.url).hostname;
+  if (hostname === "airportridefinder.com" || hostname === "www.airportridefinder.com") {
+    headers.set("Strict-Transport-Security", "max-age=300");
+  }
   return new Response(response.body, {
     status: response.status, statusText: response.statusText, headers,
   });
@@ -150,25 +156,25 @@ export default {
           pathname === "/__arf-quote-check/gettransfer-sandbox" ||
           pathname === "/__arf-quote-check/gettransfer-production" ||
           pathname === "/__arf-quote-check/intui") {
-        return managedResponse(new Response("Not found", {
+        return managedResponse(request, new Response("Not found", {
           status: 404, headers: { "Cache-Control": "no-store, private", "X-Robots-Tag": "noindex, nofollow" },
         }));
       }
       if (isManagedHosting() && (pathname === "/_serverFn" || pathname.startsWith("/_serverFn/"))) {
         const rejection = await checkManagedRpcBody(request);
-        if (rejection) return managedResponse(rejection);
+        if (rejection) return managedResponse(request, rejection);
       }
       // Retired routes and RPC guards above take precedence over navigation.
       const canonical = managedCanonicalLocation(request, isManagedHosting());
       if (canonical) {
-        return managedResponse(new Response(null, { status: 308, headers: { Location: canonical } }));
+        return managedResponse(request, new Response(null, { status: 308, headers: { Location: canonical } }));
       }
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
-      return managedResponse(await normalizeCatastrophicSsrResponse(response));
+      return managedResponse(request, await normalizeCatastrophicSsrResponse(response));
     } catch (error) {
       console.error(error);
-      return managedResponse(new Response(renderErrorPage(), {
+      return managedResponse(request, new Response(renderErrorPage(), {
         status: 500,
         headers: { "content-type": "text/html; charset=utf-8" },
       }));
