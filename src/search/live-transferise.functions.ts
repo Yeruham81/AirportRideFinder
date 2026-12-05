@@ -45,6 +45,12 @@ const transferiseReady = () =>
   process.env["TRANSFERISE_PUBLIC_ENABLED"] !== "false" &&
   isTransferiseProductionKey(process.env["TRANSFERISE_PRODUCTION_API_KEY"]?.trim());
 const providerKey = () => process.env["TRANSFERISE_PRODUCTION_API_KEY"];
+let lastProviderLimitWarning = -Infinity;
+function warnProviderLimit() {
+  if (!isManagedHosting() || Date.now() - lastProviderLimitWarning < 60000) return;
+  lastProviderLimitWarning = Date.now();
+  console.warn("[ARF Transferise] upstream_rate_limited");
+}
 async function guard(action: "places" | "quote") {
   headers();
   if (!transferiseEnabled() || !transferiseReady()) return "unavailable";
@@ -86,6 +92,7 @@ export const getLiveTransferisePlaces = createServerFn({ method: "POST" })
       key: providerKey(),
       timeoutMs: 8_000,
     });
+    if (result.kind === "error" && result.code === "rate_limited") warnProviderLimit();
     // Public callers receive only sanitized status codes and verified location records.
     return result.kind === "ok"
       ? result
@@ -121,7 +128,8 @@ export const searchLiveTransferise = createServerFn({ method: "POST" })
     if (denied) return { kind: "error" as const, code: denied };
     if (!validTransferiseSelectedSearch(data)) return { kind: "error" as const, code: "invalid" };
     const result = await searchTransferiseSelectedProduction(data, { key: providerKey() });
-    if (result.kind !== "ok")
+    if (result.kind !== "ok") {
+      if (result.code === "rate_limited") warnProviderLimit();
       return {
         kind: "error" as const,
         code:
@@ -133,5 +141,6 @@ export const searchLiveTransferise = createServerFn({ method: "POST" })
                 ? "timeout"
                 : "unavailable",
       };
+    }
     return result;
   });

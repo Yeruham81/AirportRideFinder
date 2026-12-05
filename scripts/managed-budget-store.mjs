@@ -8,16 +8,21 @@ const MAX_ROWS = 4096;
 const MAX_PAGES = 4096;
 const KEY = /^(?:public:global|preview:login:global|preview:(?:search|autocomplete):global|public:(?:places|quote):[a-f0-9]{64}|preview:(?:search|autocomplete):[a-f0-9]{64})$/;
 
+function budgetFailure(reason) {
+  return Object.assign(new Error("Budget storage unavailable"), { arfBudgetReason: reason });
+}
 export function validatePrivateBudgetDir(directory) {
-  if (typeof directory !== "string" || !isAbsolute(directory)) throw new Error("Private absolute directory required");
+  if (typeof directory !== "string" || !isAbsolute(directory)) throw budgetFailure("directory_not_absolute");
   const dir = resolve(directory);
-  if (realpathSync(dir) !== dir) throw new Error("Symlinked directory not allowed");
+  let actual;
+  try { actual = realpathSync(dir); } catch { throw budgetFailure("directory_missing"); }
+  if (actual !== dir) throw budgetFailure("directory_symlink");
   if (dir.split(sep).some((part) => ["public_html", "public", "hbuilds", "hostinger-dist", "node_modules", ".output"].includes(part.toLowerCase())))
-    throw new Error("Directory must be outside web and release trees");
+    throw budgetFailure("directory_location");
   const stat = lstatSync(dir);
   if (!stat.isDirectory() || (stat.mode & 0o777) !== 0o700 ||
       (typeof process.getuid === "function" && stat.uid !== process.getuid()))
-    throw new Error("Private owner-only directory required");
+    throw budgetFailure("directory_permissions");
   return dir;
 }
 
@@ -27,13 +32,14 @@ export function openBudgetStore(directory) {
   try {
     closeSync(openSync(path, "ax", 0o600));
   } catch (error) {
-    if (error?.code !== "EEXIST") throw error;
+    if (error?.code !== "EEXIST") throw budgetFailure("database_open");
   }
   const stat = lstatSync(path);
   if (!stat.isFile() || stat.nlink !== 1 || (stat.mode & 0o777) !== 0o600 ||
       (typeof process.getuid === "function" && stat.uid !== process.getuid()))
-    throw new Error("Private owner-only regular database required");
-  const db = new DatabaseSync(path, { timeout: 500 });
+    throw budgetFailure("database_permissions");
+  let db;
+  try { db = new DatabaseSync(path, { timeout: 500 }); } catch { throw budgetFailure("database_open"); }
   try {
     const journal = db.prepare("PRAGMA journal_mode = DELETE").get();
     if (journal?.journal_mode !== "delete") throw new Error("Rollback journal unavailable");
@@ -45,7 +51,7 @@ export function openBudgetStore(directory) {
     db.prepare("DELETE FROM budgets WHERE key = ?").run("probe:global");
   } catch (error) {
     db.close();
-    throw error;
+    throw budgetFailure("database_setup");
   }
   const read = db.prepare("SELECT count, until FROM budgets WHERE key = ?");
   const expire = db.prepare("DELETE FROM budgets WHERE until <= ?");

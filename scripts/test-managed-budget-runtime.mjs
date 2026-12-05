@@ -11,7 +11,18 @@ const secret = "f".repeat(64), id = "a".repeat(64), session = "1800000000." + "b
 const now = 1799999000000;
 let first, second;
 try {
-  assert.equal(createManagedBudgetBridge(undefined, secret).publicBudget(id, "quote", now), false);
+  const originalWarn = console.warn;
+  const messages = [];
+  console.warn = (message) => messages.push(message);
+  try {
+    assert.equal(createManagedBudgetBridge(undefined, secret).publicBudget(id, "quote", now), false);
+    const missing = createManagedBudgetBridge(join(dir, "missing-private-dir"), secret);
+    assert.equal(missing.publicBudget(id, "places", now), false);
+    assert.equal(missing.publicBudget(id, "places", now), false);
+    assert.equal(createManagedBudgetBridge(dir, "weak").publicBudget(id, "places", now), false);
+    assert.deepEqual(messages, ["[ARF budget] missing_directory", "[ARF budget] directory_missing", "[ARF budget] invalid_secret"]);
+    assert.ok(!messages.join(" ").includes(dir));
+  } finally { console.warn = originalWarn; }
   assert.equal(createManagedBudgetBridge(dir, "weak").previewBudget("login", undefined, now), false);
   first = createManagedBudgetBridge(dir, secret);
   second = createManagedBudgetBridge(dir, secret);
