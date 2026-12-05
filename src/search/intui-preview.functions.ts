@@ -7,6 +7,7 @@
  * shared distributed limiter on any public-facing deployment.
  */
 import { createServerFn } from "@tanstack/react-start";
+import { providerAccessPermitted } from "./managed-hosting-policy.server";
 import { deleteCookie, getCookie, setCookie, setResponseHeader } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { LOCATIONS } from "@/data/locations";
@@ -40,7 +41,7 @@ const previewSearchSchema = z.object({
 }).strict();
 
 function previewConfigured() {
-  return process.env["INTUI_PREVIEW_ENABLED"] === "true" &&
+  return providerAccessPermitted() && process.env["INTUI_PREVIEW_ENABLED"] === "true" &&
     process.env["INTUI_LIVE_ENABLED"] === "true" &&
     !!process.env["INTUI_API_KEY"]?.trim();
 }
@@ -85,7 +86,13 @@ export const lockIntuiPreview = createServerFn({ method: "POST" })
   });
 
 export const loadIntuiPreview = createServerFn({ method: "POST" })
-  .validator((input: unknown) => previewSearchSchema.parse(input))
+  // Missing/invalid URL parameters are normal on a preview landing page.
+  // Keep strict schema validation, but return a safe sentinel instead of
+  // throwing before the disabled/configuration/authentication gates run.
+  .validator((input: unknown) => {
+    const parsed = previewSearchSchema.safeParse(input);
+    return parsed.success ? parsed.data : null;
+  })
   .handler(async ({ data }) => {
     preventCaching();
     if (!previewConfigured()) {
@@ -100,6 +107,7 @@ export const loadIntuiPreview = createServerFn({ method: "POST" })
       return { kind: "authentication_required" as const };
     }
 
+    if (data === null) return { kind: "invalid" as const, errors: {} };
     const built = buildRequest(data);
     if (!built.ok) return { kind: "invalid" as const, errors: built.errors };
     if (!consumePreviewLimit("search", token)) {

@@ -5,16 +5,27 @@
   "type": "module",
   "scripts": {
     "dev": "vite dev",
-    "build": "vite build",
+    "build": "node scripts/build.mjs",
     "build:dev": "vite build --mode development",
     "preview": "vite preview",
     "lint": "eslint .",
     "format": "prettier --write .",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "build:hostinger": "node scripts/build.mjs --hostinger",
+    "start": "node hostinger-start.js",
+    "test:hostinger": "node scripts/hostinger-smoke.mjs"
   },
   "overrides": {
-    "rolldown": "1.2.1"
+    "rolldown": "1.2.1",
+    "cross-spawn": "7.1.2",
+    "shell-quote": "1.11.0",
+    "js-yaml": "4.3.2",
+    "nanoid": "3.3.18",
+    "source-map-js": "1.2.2",
+    "seroval": "1.6.11",
+    "launch-editor": "2.14.2",
+    "zod": "4.6.7"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",
@@ -68,7 +79,7 @@
     "tw-animate-css": "^1.3.4",
     "vaul": "^1.1.2",
     "vite-tsconfig-paths": "^6.0.2",
-    "zod": "^3.25.76"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "^9.32.0",
@@ -89,8 +100,8 @@
     "nitro": "3.0.260603-beta",
     "prettier": "^3.7.3",
     "typescript": "^5.8.3",
-    "typescript-eslint": "^8.56.1",
-    "vite": "8.1.5",
-    "vitest": "^4.1.10"
+    "typescript-eslint": "8.73.0",
+    "vite": "8.1.6",
+    "vitest": "4.1.12"
   }
 }

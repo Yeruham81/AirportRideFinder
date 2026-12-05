@@ -1,0 +1,21 @@
+name: Verify live public comparison (one-shot)
+on:
+  pull_request:
+    types: [labeled]
+    branches: [main]
+jobs:
+  public-comparison:
+    if: github.event.label.name == 'verify-live-public-comparison' && github.head_ref == 'migration/hostinger-stage-1' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --include=dev --no-audit --no-fund
+      - run: npm run build:hostinger
+      - run: node scripts/test-live-public-comparison.mjs
+      - run: git diff --exit-code -- bun.lock package-lock.json

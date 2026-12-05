@@ -4,6 +4,7 @@
  * but signs a separate cookie. No external API requests occur in the loader.
  */
 import { createServerFn } from "@tanstack/react-start";
+import { providerAccessPermitted } from "./managed-hosting-policy.server";
 import { deleteCookie, getCookie, setCookie, setResponseHeader } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { fetchAlpsSandboxQuote } from "@/providers/alps2alps/sandbox-client.server";
@@ -25,7 +26,7 @@ function headers() {
   setResponseHeader("X-Robots-Tag", "noindex, nofollow");
 }
 function enabled() {
-  return process.env["ALPS2ALPS_SANDBOX_PREVIEW_ENABLED"] === "true";
+  return providerAccessPermitted() && process.env["ALPS2ALPS_SANDBOX_PREVIEW_ENABLED"] === "true";
 }
 function secrets() {
   return {

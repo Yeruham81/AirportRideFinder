@@ -1,0 +1,228 @@
+name: Verify temporary Hostinger deployment
+on:
+  # Only after deployment. Label trigger works while this workflow is branch-only.
+  pull_request:
+    types: [labeled]
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  staging-http:
+    if: (github.event_name == 'pull_request' && github.event.label.name == 'verify-hostinger-staging' && github.head_ref == 'migration/hostinger-stage-1') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/migration/hostinger-stage-1')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify deployed HTTPS site (read-only; no supplier traffic)
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from "node:assert/strict";
+          import { lookup } from "node:dns/promises";
+          import { setDefaultResultOrder } from "node:dns";
+          import { setDefaultAutoSelectFamily } from "node:net";
+          import { spawnSync } from "node:child_process";
+          const base = "https://sleek-darkslateblue-narwhal-07.hostingersite.com";
+          const problems = [];
+          // Test only the public CDN hostname, with ordinary certificate
+          // validation and no redirects. No origin-IP discovery or bypass.
+          const hostname=new URL(base).hostname;
+          const resolved=await lookup(hostname,{all:true});
+          const families=[...new Set(resolved.map(x=>x.family))].sort();
+          console.log("DNS address families observed",JSON.stringify(families));
+          const healthy=[];
+          for(const family of [4,6]){
+            if(!families.includes(family)){
+              console.log("PREFLIGHT",JSON.stringify({family,phase:"DNS",result:"no address"}));
+              continue;
+            }
+            const result=spawnSync("curl",[
+              "--ipv"+family,"--noproxy","*","--silent","--show-error",
+              "--connect-timeout","5","--max-time","10","--output","/dev/null",
+              "--write-out","%{json}",base+"/"
+            ],{encoding:"utf8",timeout:12000});
+            let m={};
+            try{m=JSON.parse(result.stdout||"{}");}catch{}
+            const status=Number(m.response_code||0);
+            const phase=status?"HTTP":m.time_appconnect>0?"HTTP response":
+              m.time_connect>0?"TLS":m.time_namelookup>0?"TCP":
+              result.status===6?"DNS":"TCP/DNS";
+            console.log("PREFLIGHT",JSON.stringify({family,phase,exit:result.status,
+              status,dnsMs:Math.round((m.time_namelookup||0)*1000),
+              tcpMs:Math.round((m.time_connect||0)*1000),
+              tlsMs:Math.round((m.time_appconnect||0)*1000),
+              totalMs:Math.round((m.time_total||0)*1000),
+              error:result.error?.code||result.stderr?.trim().slice(0,300)||null}));
+            if(result.status===0&&status===200)healthy.push(family);
+          }
+          assert.ok(healthy.length,"CONNECTIVITY BLOCKER: no address family returned HTTPS 200; security checks not executed");
+          // Prefer IPv4 when both work. Keep Node on the successful family
+          // rather than relying on its default dual-stack racing behavior.
+          const selected=healthy.includes(4)?4:6;
+          setDefaultResultOrder(selected===4?"ipv4first":"ipv6first");
+          setDefaultAutoSelectFamily(false);
+          console.log("SELECTED network family",selected);
+          class ConnectivityError extends Error {}
+          function errorCodes(e){
+            return [e?.code,e?.cause?.code,...(e?.errors??[]).flatMap(errorCodes),
+              ...(e?.cause?.errors??[]).flatMap(errorCodes)].filter(Boolean);
+          }
+          async function request(url,options){
+            try{return await fetch(url,options);}
+            catch(e){throw new ConnectivityError("NETWORK FAILURE: "+new URL(url).pathname+
+              " "+(errorCodes(e).join(", ")||e.name||e.message));}
+          }
+          async function verify(label, test) {
+            try { await test(); console.log("PASS", label); }
+            catch (e) {
+              if(e instanceof ConnectivityError)throw e;
+              problems.push(label); console.log("FAIL", label, e.message);
+            }
+          }
+          async function get(path, status=200) {
+            const res=await request(base + path,{redirect:"manual",signal:AbortSignal.timeout(10000)});
+            console.log(path, "HTTP", res.status, "type", res.headers.get("content-type"), "cache", res.headers.get("cache-control"), "robots", res.headers.get("x-robots-tag"));
+            assert.equal(res.status,status,path);
+            return {res,html:await res.text()};
+          }
+          // Confirm the actual Node transport too, before proceeding.
+          const ready=await get("/");
+          assert.match(ready.html,/Compare Airport Transfer Prices Worldwide/,"unexpected preflight homepage");
+          console.log("PASS Node HTTPS preflight");
+          let home;
+          await verify("HTTPS homepage, disabled search, canonical, noindex", async()=>{
+            ({html:home}=await get("/"));
+            assert.match(home,/Compare Airport Transfer Prices Worldwide/);
+            assert.match(home,/content="noindex, nofollow"/i);
+            assert.match(home,/https:\/\/www\.airportridefinder\.com\//);
+          });
+          if(home){
+            await verify("CSS",async()=>{
+              const path=[...home.matchAll(/href="([^"]+\.css(?:\?[^"]*)?)"/g)].map(x=>x[1]).find(x=>x.startsWith("/")&&!x.startsWith("//"));
+              assert.ok(path); const {res,html}=await get(path);assert.match(res.headers.get("content-type")??"",/text\/css/);assert.ok(html.length>100);
+            });
+            await verify("JavaScript",async()=>{
+              const path=[...home.matchAll(/(?:src|href)="([^"]+\.js(?:\?[^"]*)?)"/g)].map(x=>x[1]).find(x=>x.startsWith("/")&&!x.startsWith("//"));
+              assert.ok(path); const {res,html}=await get(path);assert.match(res.headers.get("content-type")??"",/javascript|ecmascript/);assert.ok(html.length>100);
+            });
+          }
+          await verify("Search noindex",async()=>{const {html}=await get("/search");assert.match(html,/Find your airport transfer/);assert.match(html,/content="noindex, follow"/i);});
+          for(const path of ["/alps-preview","/gettransfer-preview","/gettransfer-production-preview","/intui-preview","/transferise-preview","/transferise-production-preview"]){
+            await verify(path+" noindex",async()=>{const {html}=await get(path);assert.match(html,/content="noindex, nofollow"/i);});
+          }
+          await verify("GetTransfer disabled",async()=>{assert.match((await get("/gettransfer-preview")).html,/GetTransfer private preview is disabled/);});
+          await verify("Intui disabled",async()=>{assert.match((await get("/intui-preview")).html,/This preview is disabled/);});
+          await verify("robots.txt and independent staging header",async()=>{
+            const {html}=await get("/robots.txt");
+            if(!/User-agent: \*\s+Disallow: \/\s*$/i.test(html)){
+              console.log("WARNING: host overrides application robots.txt; crawler exclusion must be verified in hPanel.");
+            }
+            const {res}=await get("/");
+            assert.match(res.headers.get("x-robots-tag")??"",/noindex, nofollow/i);
+          });
+          await verify("sitemap",async()=>{assert.match((await get("/sitemap.xml")).html,/<loc>https:\/\/www\.airportridefinder\.com\/<\/loc>/);});
+          await verify("404",async()=>{assert.match((await get("/hostinger-smoke-nonexistent",404)).html,/Page not found/);});
+          for (const path of ["/__arf-ip-diagnostic", "/__arf-budget-probe", "/__arf-supplier-readiness", "/__arf-quote-check/transferise-sandbox", "/__arf-quote-check/transferise-production", "/__arf-quote-check/alps-public", "/__arf-quote-check/alps-sandbox", "/__arf-quote-check/gettransfer-sandbox", "/__arf-quote-check/gettransfer-production", "/__arf-quote-check/intui"]) {
+            await verify(path+" retired GET", async()=>{const {res,html}=await get(path,404); assert.equal(html,"Not found"); assert.match(res.headers.get("cache-control")??"",/no-store/i); assert.match(res.headers.get("x-robots-tag")??"",/noindex/i);});
+            await verify(path+" retired POST", async()=>{
+              const res=await request(base+path,{method:"POST",redirect:"manual",signal:AbortSignal.timeout(10000)});
+              assert.equal(res.status,404);assert.equal(await res.text(),"Not found");
+              assert.match(res.headers.get("cache-control")??"",/no-store/i);
+              assert.match(res.headers.get("x-robots-tag")??"",/noindex/i);
+            });
+          }
+          await verify("supplier readiness POST retired", async()=>{
+            const res=await request(base+"/__arf-supplier-readiness", {method:"POST",redirect:"manual",signal:AbortSignal.timeout(10000)});
+            assert.equal(res.status,404);
+            assert.equal(await res.text(),"Not found");
+            assert.match(res.headers.get("cache-control")??"",/no-store/i);
+            assert.match(res.headers.get("x-robots-tag")??"",/noindex/i);
+          });
+          // Stage 5e.3c: bounded external observations only. No credentials,
+          // real provider RPC invocations, load tests or direct-origin probing.
+          // Hostinger may append a separate, additional CSP policy.
+          // Require the exact application directives in one policy, and allow
+          // only the observed, valueless upgrade-insecure-requests addition.
+          function verifyCsp(value,label) {
+            const required=new Set(["object-src 'none'","base-uri 'self'","frame-ancestors 'none'","form-action 'self'","connect-src 'self' https://booking.alps2alps.com"]);
+            const upgrade="upgrade-insecure-requests";
+            const policies=(value??"").split(",").map(p=>p.split(";").map(d=>d.trim().replace(/\s+/g," ")).filter(Boolean));
+            const primary=policies.filter(p=>p.some(d=>required.has(d)));
+            assert.equal(primary.length,1,label+" expected one complete application CSP");
+            assert.equal(policies.length<=2,true,label+" unexpected additional CSP policies");
+            const directives=primary[0];
+            assert.equal(new Set(directives).size,directives.length,label+" duplicate CSP directive");
+            for(const d of required)assert.ok(directives.includes(d),label+" missing exact directive: "+d);
+            for(const d of directives)assert.ok(required.has(d)||d===upgrade,label+" unexpected CSP directive: "+d);
+            const additional=policies.filter(p=>p!==directives);
+            for(const p of additional)assert.deepEqual(p,[upgrade],label+" unexpected additional CSP policy");
+            assert.ok(policies.flat().filter(d=>d===upgrade).length<=1,label+" duplicate upgrade policy");
+          }
+          // Exercise the verifier itself, including weakened/missing policies.
+          const expectedCsp="object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'; connect-src 'self' https://booking.alps2alps.com";
+          verifyCsp(expectedCsp,"baseline");
+          verifyCsp(expectedCsp+", upgrade-insecure-requests","separate edge policy");
+          verifyCsp(expectedCsp+"; upgrade-insecure-requests","merged edge policy");
+          for(const invalid of [expectedCsp.replace("object-src 'none'","object-src *"),expectedCsp.replace("frame-ancestors 'none'; ",""),expectedCsp+"; script-src *",expectedCsp+", default-src *",expectedCsp+"; object-src 'none'"]){
+            assert.throws(()=>verifyCsp(invalid,"negative self-test"));
+          }
+          console.log("PASS CSP verifier self-tests");
+          function security(res,label) {
+            assert.match(res.headers.get("cache-control")??"",/no-store/i,label);
+            assert.match(res.headers.get("cache-control")??"",/private/i,label);
+            assert.match(res.headers.get("x-robots-tag")??"",/noindex/i,label);
+            assert.equal(res.headers.get("x-content-type-options"),"nosniff",label);
+            assert.equal(res.headers.get("x-frame-options"),"DENY",label);
+            assert.equal(res.headers.get("referrer-policy"),"strict-origin-when-cross-origin",label);
+            assert.equal(res.headers.get("permissions-policy"),"camera=(), microphone=(), geolocation=(), payment=(), usb=()",label);
+            verifyCsp(res.headers.get("content-security-policy"),label);
+            assert.match(res.headers.get("content-security-policy-report-only")??"",/script-src 'self'(?:;|$)/,label);
+            const age=res.headers.get("age");
+            assert.ok(age===null||Number(age)===0,label+" unexpected cached age");
+            for(const h of ["x-cache","x-hcdn-cache-status","cf-cache-status"]){
+              const value=res.headers.get(h);
+              if(value)assert.doesNotMatch(value,/(?:^|[^a-z])(?:hit|stale)(?:$|[^a-z])/i,label+" "+h);
+            }
+            console.log("CACHE OBSERVATION",label,JSON.stringify(Object.fromEntries(["age","x-cache","x-hcdn-cache-status","cf-cache-status","strict-transport-security"].map(h=>[h,res.headers.get(h)]))));
+          }
+          await verify("HTTP redirect to same HTTPS hostname",async()=>{
+            const res=await request(base.replace("https:","http:")+"/",{redirect:"manual",signal:AbortSignal.timeout(10000)});
+            assert.ok([301,302,307,308].includes(res.status));
+            const target=new URL(res.headers.get("location"),base.replace("https:","http:"));
+            assert.equal(target.origin,base);await res.text();
+          });
+          for(const path of ["/","/search","/gettransfer-preview","/hostinger-smoke-nonexistent"]){
+            await verify(path+" managed security headers and cache observations",async()=>{
+              for(let i=0;i<2;i++){
+                const {res}=await get(path,path.includes("nonexistent")?404:200);
+                security(res,path);
+              }
+            });
+          }
+          // Deliberately nonexistent identifier, never a provider function.
+          const rpc=base+"/_serverFn/arf-stage5e3c-nonexistent";
+          for(const chunked of [false,true]){
+            await verify("RPC size ceiling "+(chunked?"streamed":"declared"),async()=>{
+              const payload=new Uint8Array(65537).fill(32);
+              const body=chunked?new ReadableStream({start(c){c.enqueue(payload.subarray(0,32768));c.enqueue(payload.subarray(32768));c.close();}}):payload;
+              const res=await request(rpc,{method:"POST",redirect:"manual",headers:{"content-type":"application/json","origin":base,"sec-fetch-site":"same-origin","x-tsr-serverfn":"true"},body,...(chunked?{duplex:"half"}:{}),signal:AbortSignal.timeout(15000)});
+              assert.equal(res.status,413);
+              assert.equal(await res.text(),"Request body too large");
+              security(res,"oversized RPC");
+              assert.equal(res.headers.get("set-cookie"),null);
+            });
+          }
+          for(const path of ["/.env","/.env.example","/.git/config","/hostinger-runtime.js","/hostinger-dist/server/index.mjs","/scripts/managed-budget-store.mjs","/private-arf/rate-limits.sqlite"]){
+            await verify(path+" externally inaccessible",async()=>{
+              const res=await request(base+path,{redirect:"manual",signal:AbortSignal.timeout(10000)});
+              // Never read or print potentially sensitive response bodies.
+              await res.body?.cancel();
+              assert.ok([403,404].includes(res.status),path+" HTTP "+res.status);
+            });
+          }
+          console.log("LIMITATION: cache headers are observations, not proof of no cache; IPv6 header overwrite, direct-origin isolation and WAF remain unverified.");
+          assert.equal(problems.length,0,problems.join(", "));
+          NODE

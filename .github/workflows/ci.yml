@@ -20,9 +20,148 @@ jobs:
           bun-version: latest
       - name: Install locked dependencies
         run: bun install --frozen-lockfile
+      - name: Verify resolved security dependency versions
+        run: node scripts/verify-security-dependencies.mjs
       - name: Unit tests (mocked APIs)
         run: bunx vitest run
       - name: Production build (regenerates TanStack route types)
         run: bun run build
+      - name: Confirm default output is not relocated
+        run: |
+          test -d .output && test ! -e hostinger-dist
+          cmp public/robots.txt .output/public/robots.txt
+          git diff --exit-code -- public/robots.txt
       - name: Type check
         run: bunx tsc --noEmit --project tsconfig.json
+
+  hostinger-node:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Install locked dependencies
+        run: bun install --frozen-lockfile
+      - name: Verify resolved security dependency versions
+        run: node scripts/verify-security-dependencies.mjs
+      - name: Build Node.js production server
+        env:
+          NITRO_PRESET: node-server
+        run: bun run build
+      - name: Type check Node build
+        run: bunx tsc --noEmit --project tsconfig.json
+      - name: Smoke test production server without provider credentials
+        run: bun run test:hostinger
+      - name: Verify original robots source restored
+        run: git diff --exit-code -- public/robots.txt
+
+  hostinger-npm:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install npm locked dependencies
+        run: npm ci --include=dev --no-audit --no-fund
+      - name: Verify resolved security dependency versions
+        run: node scripts/verify-security-dependencies.mjs
+      - name: Unit tests (mocked APIs)
+        run: npm test
+      - name: Build Node.js production server
+        env:
+          NITRO_PRESET: node-server
+        run: npm run build
+      - name: Type check Node build
+        run: npm exec -- tsc --noEmit --project tsconfig.json
+      - name: Smoke test production server without provider credentials
+        run: npm run test:hostinger
+      - name: Verify explicit SEO release build and HTTP scope
+        env:
+          NITRO_PRESET: node-server
+          ARF_INDEXING_ENABLED: "true"
+        run: |
+          npm run build
+          npm run test:hostinger
+      - name: Confirm lockfiles unchanged
+        run: git diff --exit-code -- bun.lock package-lock.json public/robots.txt
+
+  managed-budget-store:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify persistent multi-process budget candidate
+        run: |
+          node scripts/test-managed-budget-store.mjs
+          node scripts/test-managed-budget-runtime.mjs
+
+  dependency-audit:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Read-only npm advisory report (all and production dependencies)
+        run: |
+          npm audit --json > audit-all.json || true
+          npm audit --omit=dev --json > audit-production.json || true
+          node --input-type=module <<'NODE'
+          import { readFileSync } from "node:fs";
+          let failed = false;
+          for (const name of ["all", "production"]) {
+            const report = JSON.parse(readFileSync("audit-"+name+".json","utf8"));
+            if (report.error || !report.metadata?.vulnerabilities) {
+              console.error("Audit unavailable: "+name); failed = true; continue;
+            }
+            console.log(name, JSON.stringify(report.metadata.vulnerabilities));
+            for (const [pkg, v] of Object.entries(report.vulnerabilities ?? {})) {
+              console.log(pkg, v.severity, "direct="+v.isDirect, "range="+v.range, "via="+JSON.stringify(v.via), "fix="+JSON.stringify(v.fixAvailable));
+            }
+            if (report.metadata.vulnerabilities.total !== 0 || Object.keys(report.vulnerabilities ?? {}).length !== 0) failed = true;
+          }
+          if (failed) throw new Error("Dependency advisory regression or audit unavailable");
+          NODE
+
+  managed-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install npm locked dependencies
+        run: npm ci --include=dev --no-audit --no-fund
+      - name: Verify installed Chromium
+        run: google-chrome --version
+      - name: Build managed Node server and inspect public files with fake credentials
+        run: node scripts/test-managed-public-build.mjs
+      - name: Direct managed HTTP RPC isolation (fake secrets, no supplier traffic)
+        run: node scripts/test-managed-rpc.mjs
+      - name: Real Chromium regression (no supplier traffic)
+        run: node scripts/test-managed-browser.mjs
+      - name: Confirm lockfiles and robots source unchanged
+        run: git diff --exit-code -- bun.lock package-lock.json public/robots.txt

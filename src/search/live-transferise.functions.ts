@@ -1,6 +1,7 @@
 /** Public read-only quote gateway. Booking and payment remain on the provider website. */
 import { createServerFn } from "@tanstack/react-start";
-import { getRequestHeader, setResponseHeader } from "@tanstack/react-start/server";
+import { isManagedHosting, providerAccessPermitted } from "./managed-hosting-policy.server";
+import { getRequest, getRequestHeader, setResponseHeader } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { isTransferiseProductionKey } from "@/providers/transferise/production";
 import {
@@ -12,25 +13,58 @@ import {
   searchTransferiseSelectedProduction,
 } from "@/providers/transferise/production-client.server";
 import { allowedPublicOrigin, consumePublicSearchBudget } from "./public-search-security.server";
+import { clientBudgetKey } from "./client-identity.server";
 import type { LiveSearchAvailability, LiveProviderId } from "@/domain/live";
 
 function headers() {
   setResponseHeader("Cache-Control", "no-store, private");
 }
-const enabled = () => process.env["PUBLIC_TRANSFER_SEARCH_ENABLED"] === "true";
+// Explicit operator opt-in for Transferise only. Do not weaken the common
+// providerAccessPermitted gate used by the private previews and other providers.
+const managedTransferiseEnabled = () =>
+  isManagedHosting() &&
+  process.env["ARF_MANAGED_TRANSFERISE_PUBLIC_ENABLED"] === "true" &&
+  process.env["TRANSFERISE_PUBLIC_ENABLED"] === "true";
+const publicSearchEnabled = () => process.env["PUBLIC_TRANSFER_SEARCH_ENABLED"] === "true";
+const transferiseEnabled = () =>
+  publicSearchEnabled() && (providerAccessPermitted() || managedTransferiseEnabled());
+// The keyless Alps public API is called directly by the visitor's browser.
+// It never passes through our credentialed server RPC or SQLite quotas.
+const alpsEnabled = () =>
+  publicSearchEnabled() &&
+  (isManagedHosting()
+    ? process.env["ARF_MANAGED_ALPS_PUBLIC_ENABLED"] === "true" &&
+      process.env["ALPS2ALPS_PUBLIC_ENABLED"] === "true"
+    : process.env["ALPS2ALPS_PUBLIC_ENABLED"] !== "false");
+// Production ingress cannot authenticate visitor IP. Use one shared, fixed
+// quota identity, never a user-controlled header. Existing SQLite global
+// and per-identity buckets now cap all managed users together (6 quotes /
+// 24 places per minute). This is a shared quota, not a client identity.
+const MANAGED_SHARED_BUDGET = "0".repeat(64);
 const transferiseReady = () =>
   process.env["TRANSFERISE_PUBLIC_ENABLED"] !== "false" &&
   isTransferiseProductionKey(process.env["TRANSFERISE_PRODUCTION_API_KEY"]?.trim());
 const providerKey = () => process.env["TRANSFERISE_PRODUCTION_API_KEY"];
+let lastProviderLimitWarning = -Infinity;
+function warnProviderLimit() {
+  if (!isManagedHosting() || Date.now() - lastProviderLimitWarning < 60000) return;
+  lastProviderLimitWarning = Date.now();
+  console.warn("[ARF Transferise] upstream_rate_limited");
+}
 async function guard(action: "places" | "quote") {
   headers();
-  if (!enabled() || !transferiseReady()) return "unavailable";
+  if (!transferiseEnabled() || !transferiseReady()) return "unavailable";
+  if (isManagedHosting()) {
+    // Origin/host checks reduce accidental cross-site use, not authentication.
+    // Direct-origin requests still share exactly the same durable quota.
+    if (getRequestHeader("origin") !== "https://www.airportridefinder.com" ||
+        new URL(getRequest().url).hostname !== "www.airportridefinder.com") return "forbidden";
+    return consumePublicSearchBudget(MANAGED_SHARED_BUDGET, action) ? null : "rate_limited";
+  }
   if (!allowedPublicOrigin(getRequestHeader("origin"), process.env["NODE_ENV"] === "development"))
     return "forbidden";
-  const header = getRequestHeader("cf-connecting-ip") ?? "";
-  const ip = header.length <= 64 && /^[0-9a-f.:]+$/i.test(header) ? header : "unknown";
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip));
-  const client = [...new Uint8Array(digest)].map((n) => n.toString(16).padStart(2, "0")).join("");
+  const client = await clientBudgetKey(getRequest());
+  if (!client) return "forbidden";
   return consumePublicSearchBudget(client, action) ? null : "rate_limited";
 }
 
@@ -38,11 +72,9 @@ export const getLiveSearchAvailability = createServerFn({ method: "POST" }).hand
   async (): Promise<LiveSearchAvailability> => {
     headers();
     const providers: LiveProviderId[] = [];
-    if (enabled()) {
-      if (transferiseReady()) providers.push("transferise");
-      if (process.env["ALPS2ALPS_PUBLIC_ENABLED"] !== "false") providers.push("alps2alps");
-    }
-    return { enabled: enabled() && providers.length > 0, providers };
+    if (transferiseEnabled() && transferiseReady()) providers.push("transferise");
+    if (alpsEnabled()) providers.push("alps2alps");
+    return { enabled: providers.length > 0, providers };
   },
 );
 
@@ -60,6 +92,7 @@ export const getLiveTransferisePlaces = createServerFn({ method: "POST" })
       key: providerKey(),
       timeoutMs: 8_000,
     });
+    if (result.kind === "error" && result.code === "rate_limited") warnProviderLimit();
     // Public callers receive only sanitized status codes and verified location records.
     return result.kind === "ok"
       ? result
@@ -95,7 +128,8 @@ export const searchLiveTransferise = createServerFn({ method: "POST" })
     if (denied) return { kind: "error" as const, code: denied };
     if (!validTransferiseSelectedSearch(data)) return { kind: "error" as const, code: "invalid" };
     const result = await searchTransferiseSelectedProduction(data, { key: providerKey() });
-    if (result.kind !== "ok")
+    if (result.kind !== "ok") {
+      if (result.code === "rate_limited") warnProviderLimit();
       return {
         kind: "error" as const,
         code:
@@ -107,5 +141,6 @@ export const searchLiveTransferise = createServerFn({ method: "POST" })
                 ? "timeout"
                 : "unavailable",
       };
+    }
     return result;
   });

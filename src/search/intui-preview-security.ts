@@ -4,6 +4,9 @@
  * IMPORTANT: in-memory counters are per worker instance only. A WAF/Cloudflare
  * Access (or a shared durable rate limiter) is REQUIRED for public deployment.
  */
+import { isManagedHosting } from "./managed-hosting-policy.server";
+import { consumeManagedPreviewBudget } from "./managed-budget-bridge.server";
+
 const SESSION_SECONDS = 30 * 60;
 const LOGIN_WINDOW_MS = 5 * 60_000;
 const SEARCH_WINDOW_MS = 60 * 60_000;
@@ -97,12 +100,13 @@ export async function verifyPreviewSession(
   return constantTimeEqual(expected, match[3]!);
 }
 
-/** Local protection only — always combine with deployment-level WAF rules. */
+/** Managed hosting uses shared durable limits; legacy hosting retains local limits. */
 export function consumePreviewLimit(
   bucket: "login" | "search" | "autocomplete",
   session: string | undefined,
   now = Date.now(),
 ): boolean {
+  if (isManagedHosting()) return consumeManagedPreviewBudget(bucket, session, now);
   // Bounded map; expiration cleanup to prevent indefinite growth.
   for (const [key, state] of counters) {
     if (state.until <= now) counters.delete(key);

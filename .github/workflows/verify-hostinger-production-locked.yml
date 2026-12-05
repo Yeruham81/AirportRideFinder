@@ -1,0 +1,157 @@
+name: Verify locked Hostinger production domain
+on:
+  pull_request:
+    types: [labeled]
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  locked-production:
+    if: (github.event_name == 'pull_request' && github.event.label.name == 'verify-hostinger-production-locked' && github.head_ref == 'migration/hostinger-stage-1') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/migration/hostinger-stage-1')
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify locked production domain after approved connection (read-only)
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from "node:assert/strict";
+          import { lookup, resolveNs } from "node:dns/promises";
+          import { spawnSync } from "node:child_process";
+          import { setDefaultResultOrder } from "node:dns";
+          import { setDefaultAutoSelectFamily } from "node:net";
+          setDefaultResultOrder("ipv4first");
+          setDefaultAutoSelectFamily(false);
+          const base="https://www.airportridefinder.com";
+          const apex="https://airportridefinder.com";
+          const flags=[["/alps-preview",/Sandbox preview is disabled/],["/gettransfer-preview",/GetTransfer private preview is disabled/],["/gettransfer-production-preview",/Production preview is off/],["/intui-preview",/This preview is disabled/],["/transferise-preview",/Transferise preview is disabled/],["/transferise-production-preview",/Transferise preview is disabled/]];
+          const ns=(await resolveNs("airportridefinder.com")).map(x=>x.toLowerCase().replace(/\.$/,"")).sort();
+          console.log("Authoritative NS observation",ns);
+          assert.deepEqual(ns,["aster.dns-parking.com","helios.dns-parking.com"],"expected approved Hostinger nameservers");
+          for(const host of [base,apex]){
+            const families=[...new Set((await lookup(new URL(host).hostname,{all:true})).map(x=>x.family))].sort();
+            console.log("DNS families",host,families);
+            assert.deepEqual(families,[4,6],"expected A and AAAA resolution");
+            for(const family of [4,6]){
+              const probe=spawnSync("curl",["--ipv"+family,"--noproxy","*","--silent","--show-error","--connect-timeout","4","--max-time","8","--dump-header","-","--output","/dev/null",host+"/"],{encoding:"utf8",timeout:10000});
+              const output=probe.stdout??"";
+              const code=Number(output.match(/^HTTP\/\S+\s+(\d{3})/im)?.[1]??0);
+              const edge=/^server:\s*hcdn\s*$/im.test(output)&&/^x-hcdn-request-id:\s*\S+/im.test(output);
+              console.log("NETWORK PREFLIGHT",JSON.stringify({host,family,exit:probe.status,http:code,cdn:edge,error:probe.status===0?null:(probe.stderr??probe.error?.message??"transport failure").trim()}));
+              if(family===6&&probe.status!==0){
+                console.log("PENDING: IPv6 transport unavailable from this runner; AAAA alone does not prove reachability");
+                continue;
+              }
+              assert.equal(probe.status,0,"network preflight failed: "+host+" IPv"+family);
+              assert.ok(host===base?code===200:[301,308].includes(code),"unexpected preflight HTTP status");
+              assert.ok(edge,"Hostinger CDN required on HTTPS preflight");
+              if(host===apex)assert.match(output,/^location:\s*https:\/\/www\.airportridefinder\.com\/\s*$/im);
+            }
+          }
+          async function get(url){
+            const r=await fetch(url,{redirect:"manual",signal:AbortSignal.timeout(12000)});
+            console.log("HTTP",new URL(url).hostname,new URL(url).pathname,r.status);
+            return r;
+          }
+          // Hostinger may append a separate, additional CSP policy.
+          // Require the exact application directives in one policy, and allow
+          // only the observed, valueless upgrade-insecure-requests addition.
+          function verifyCsp(value,label) {
+            const required=new Set(["object-src 'none'","base-uri 'self'","frame-ancestors 'none'","form-action 'self'","connect-src 'self' https://booking.alps2alps.com"]);
+            const upgrade="upgrade-insecure-requests";
+            const policies=(value??"").split(",").map(p=>p.split(";").map(d=>d.trim().replace(/\s+/g," ")).filter(Boolean));
+            const primary=policies.filter(p=>p.some(d=>required.has(d)));
+            assert.equal(primary.length,1,label+" expected one complete application CSP");
+            assert.equal(policies.length<=2,true,label+" unexpected additional CSP policies");
+            const directives=primary[0];
+            assert.equal(new Set(directives).size,directives.length,label+" duplicate CSP directive");
+            for(const d of required)assert.ok(directives.includes(d),label+" missing exact directive: "+d);
+            for(const d of directives)assert.ok(required.has(d)||d===upgrade,label+" unexpected CSP directive: "+d);
+            const additional=policies.filter(p=>p!==directives);
+            for(const p of additional)assert.deepEqual(p,[upgrade],label+" unexpected additional CSP policy");
+            assert.ok(policies.flat().filter(d=>d===upgrade).length<=1,label+" duplicate upgrade policy");
+          }
+          // Exercise the verifier itself, including weakened/missing policies.
+          const expectedCsp="object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'; connect-src 'self' https://booking.alps2alps.com";
+          verifyCsp(expectedCsp,"baseline");
+          verifyCsp(expectedCsp+", upgrade-insecure-requests","separate edge policy");
+          verifyCsp(expectedCsp+"; upgrade-insecure-requests","merged edge policy");
+          for(const invalid of [expectedCsp.replace("object-src 'none'","object-src *"),expectedCsp.replace("frame-ancestors 'none'; ",""),expectedCsp+"; script-src *",expectedCsp+", default-src *",expectedCsp+"; object-src 'none'"]){
+            assert.throws(()=>verifyCsp(invalid,"negative self-test"));
+          }
+          console.log("PASS CSP verifier self-tests");
+          function locked(r){
+            assert.match(r.headers.get("x-robots-tag")??"",/noindex/i);
+            assert.match(r.headers.get("cache-control")??"",/no-store/i);
+            assert.match(r.headers.get("cache-control")??"",/private/i);
+            assert.equal(r.headers.get("x-content-type-options"),"nosniff");
+            assert.equal(r.headers.get("x-frame-options"),"DENY");
+            verifyCsp(r.headers.get("content-security-policy"),"production");
+            assert.match(r.headers.get("content-security-policy-report-only")??"",/script-src 'self'(?:;|$)/);
+            assert.equal(r.headers.get("referrer-policy"),"strict-origin-when-cross-origin");
+            assert.equal(r.headers.get("permissions-policy"),"camera=(), microphone=(), geolocation=(), payment=(), usb=()");
+            for(const h of ["x-cache","x-hcdn-cache-status","cf-cache-status"]){
+              assert.ok(!/\b(?:hit|stale)\b/i.test(r.headers.get(h)??""),h);
+            }
+            const age=r.headers.get("age");assert.ok(age===null||Number(age)===0);
+            console.log("EDGE",JSON.stringify({cache:r.headers.get("x-hcdn-cache-status"),hsts:r.headers.get("strict-transport-security"),server:r.headers.get("server"),cdnRequestIdPresent:!!r.headers.get("x-hcdn-request-id")}));
+            assert.equal(r.headers.get("strict-transport-security"),"max-age=300","production HSTS pilot");
+            assert.equal(r.headers.get("server")?.toLowerCase(),"hcdn","Hostinger CDN server marker");
+            assert.ok(r.headers.get("x-hcdn-request-id"),"Hostinger CDN request marker");
+            if(r.status===200)assert.equal(r.headers.get("x-hcdn-cache-status"),"DYNAMIC","dynamic HTML must not be cached");
+          }
+          // Require a direct response from the intended canonical hostname.
+          const home=await get(base+"/");assert.equal(home.status,200);locked(home);
+          const html=await home.text();
+          assert.match(html,/Compare Airport Transfer Prices Worldwide/);
+          assert.match(html,/Live search is being prepared/);
+          assert.match(html,/content="noindex, nofollow"/i);
+          assert.ok(html.includes('href="https://www.airportridefinder.com/"'));
+          // Canonical navigation must redirect permanently, preserving path and query.
+          for(const path of ["/","/search?canonical-check=1"]){
+            const a=await get(apex+path);
+            assert.ok([301,308].includes(a.status),"permanent apex redirect required");
+            assert.equal(new URL(a.headers.get("location"),apex).href,base+path);
+            assert.equal(a.headers.get("strict-transport-security"),"max-age=300","apex HSTS pilot");
+            await a.body?.cancel();
+          }
+          for(const origin of [base,apex]){
+            const r=await get(origin.replace("https:","http:")+"/");
+            assert.ok([301,302,307,308].includes(r.status),"HTTP must redirect");
+            const dest=new URL(r.headers.get("location"),origin.replace("https:","http:"));
+            assert.ok([base+"/",apex+"/"].includes(dest.href),"unexpected redirect target");
+            await r.body?.cancel();
+          }
+          // hPanel replaced the temporary hostname; do not probe an unassigned host.
+          for(const [path,copy] of flags){
+            const r=await get(base+path);assert.equal(r.status,200);locked(r);
+            const text=await r.text();assert.match(text,copy);assert.match(text,/noindex/i);
+          }
+          const search=await get(base+"/search");assert.equal(search.status,200);locked(search);await search.body?.cancel();
+          const robots=await get(base+"/robots.txt");assert.equal(robots.status,200);
+          const rules=await robots.text();if(!/User-agent: \*\s+Disallow: \/\s*$/i.test(rules))console.log("PENDING: verify host robots override in hPanel");
+          const sitemap=await get(base+"/sitemap.xml");assert.equal(sitemap.status,200);assert.match(await sitemap.text(),/<loc>https:\/\/www\.airportridefinder\.com\/<\/loc>/);
+          // Small, bounded requests to a deliberately nonexistent RPC ID.
+          // No actual supplier function, credentials or quote calls.
+          for(const chunked of [false,true]){
+            const bytes=new Uint8Array(65537).fill(32);
+            const body=chunked?new ReadableStream({start(c){c.enqueue(bytes.subarray(0,32768));c.enqueue(bytes.subarray(32768));c.close();}}):bytes;
+            const r=await fetch(base+"/_serverFn/arf-stage5e3c-nonexistent",{method:"POST",redirect:"manual",headers:{"content-type":"application/json","origin":base,"sec-fetch-site":"same-origin","x-tsr-serverfn":"true"},body,...(chunked?{duplex:"half"}:{}),signal:AbortSignal.timeout(15000)});
+            assert.equal(r.status,413);assert.equal(await r.text(),"Request body too large");locked(r);assert.equal(r.headers.get("set-cookie"),null);
+            console.log("PASS RPC size ceiling",chunked?"streamed":"declared");
+          }
+          for(const path of ["/","/search","/gettransfer-preview","/hostinger-smoke-nonexistent"]){
+            const r=await get(base+path);assert.equal(r.status,path.includes("nonexistent")?404:200);locked(r);await r.body?.cancel();
+          }
+          for(const path of ["/__arf-ip-diagnostic","/__arf-budget-probe","/__arf-supplier-readiness"]){
+            const r=await get(base+path);assert.equal(r.status,404);locked(r);assert.equal(await r.text(),"Not found");
+          }
+          for(const path of ["/.env","/.env.example","/.git/config","/hostinger-runtime.js","/hostinger-dist/server/index.mjs","/scripts/managed-budget-store.mjs","/private-arf/rate-limits.sqlite"]){
+            const r=await get(base+path);await r.body?.cancel();assert.ok([403,404].includes(r.status),path);
+          }
+          console.log("PASS locked production HTTP observations only. No supplier access authorized. IPv6, origin trust, WAF and release gates require separate verification.");
+          NODE

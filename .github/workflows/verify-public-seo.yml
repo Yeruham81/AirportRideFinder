@@ -1,0 +1,70 @@
+name: Verify public SEO release
+on:
+  pull_request:
+    types: [labeled]
+    branches: [main]
+jobs:
+  public-seo:
+    if: github.event.label.name == 'verify-public-seo' && github.head_ref == 'migration/hostinger-stage-1' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Check public crawlability without supplier calls
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from "node:assert/strict";
+          import { setDefaultResultOrder } from "node:dns";
+          import { setDefaultAutoSelectFamily } from "node:net";
+          setDefaultResultOrder("ipv4first");
+          setDefaultAutoSelectFamily(false);
+          const base="https://www.airportridefinder.com";
+          const failures=[];
+          function check(condition,label){if(!condition)failures.push(label);}
+          async function get(url){
+            const r=await fetch(url,{redirect:"manual",signal:AbortSignal.timeout(15000)});
+            const body=await r.text();
+            const robots=r.headers.get("x-robots-tag");
+            console.log("HTTP",JSON.stringify({url,status:r.status,robots,contentType:r.headers.get("content-type"),cdn:r.headers.get("server"),cache:r.headers.get("x-hcdn-cache-status"),location:r.headers.get("location")}));
+            return {r,body,robots};
+          }
+          const home=await get(base+"/");
+          const meta=[...home.body.matchAll(/<meta\b[^>]*>/gi)].map(x=>x[0]).filter(x=>/\bname=["']robots["']/i.test(x));
+          const canonical=[...home.body.matchAll(/<link\b[^>]*>/gi)].map(x=>x[0]).filter(x=>/\brel=["']canonical["']/i.test(x));
+          console.log("HOME_SEO",JSON.stringify({meta,canonical,title:home.body.match(/<title>([^<]+)<\/title>/i)?.[1]}));
+          check(home.r.status===200,"homepage HTTP 200");
+          check(!/\b(noindex|none)\b/i.test(home.robots??""),"homepage header must permit indexing");
+          check(meta.length===1&&/\bcontent=["']index,\s*follow["']/i.test(meta[0]),"homepage robots meta");
+          check(canonical.length===1&&canonical[0].includes('href="'+base+'/"'),"canonical homepage");
+          check(!home.body.includes("Live search is being prepared"),"search remains enabled");
+          check(/no-store/i.test(home.r.headers.get("cache-control")??""),"dynamic cache policy preserved");
+          const robots=await get(base+"/robots.txt");
+          console.log("ROBOTS_TXT",JSON.stringify(robots.body.slice(0,12000)));
+          check(robots.r.status===200,"robots HTTP 200");
+          check(/^User-agent:\s*\*\s*$/im.test(robots.body),"robots wildcard group");
+          check(!/^Disallow:\s*\/\s*$/im.test(robots.body),"robots must not block entire site");
+          check(/^Allow:\s*\/\s*$/im.test(robots.body),"robots allow root");
+          for(const path of ["/search","/intui-preview","/gettransfer-preview","/gettransfer-production-preview","/transferise-preview","/transferise-production-preview","/alps-preview","/_serverFn"]){
+            check(robots.body.split(/\r?\n/).some(l=>l.trim()==="Disallow: "+path),"robots disallow "+path);
+          }
+          check(robots.body.split(/\r?\n/).some(l=>l.trim()==="Sitemap: "+base+"/sitemap.xml"),"robots sitemap reference");
+          const sitemap=await get(base+"/sitemap.xml");
+          const urls=[...sitemap.body.matchAll(/<loc>([^<]+)<\/loc>/g)].map(x=>x[1]);
+          console.log("SITEMAP_URLS",JSON.stringify(urls));
+          check(sitemap.r.status===200&&/xml/i.test(sitemap.r.headers.get("content-type")??""),"sitemap HTTP and type");
+          check(urls.length===1&&urls[0]===base+"/","only canonical public homepage in sitemap");
+          for(const path of ["/search","/intui-preview","/nonexistent-seo-release-check"]){
+            const page=await get(base+path);
+            check(page.r.status===(path.includes("nonexistent")?404:200),"status "+path);
+            check(/\bnoindex\b/i.test(page.robots??""),"noindex "+path);
+          }
+          const apex=await get("https://airportridefinder.com/");
+          check([301,308].includes(apex.r.status)&&apex.r.headers.get("location")===base+"/","apex permanent canonical redirect");
+          console.log("SEO_RESULT",JSON.stringify({failures}));
+          assert.deepEqual(failures,[],"public SEO release checks");
+          NODE
