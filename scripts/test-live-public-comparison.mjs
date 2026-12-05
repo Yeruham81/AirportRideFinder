@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import ts from "typescript";
+import { toJSONAsync, fromCrossJSON } from "seroval";
 
 const base="https://www.airportridefinder.com";
 const supplier="https://booking.alps2alps.com";
@@ -27,9 +28,8 @@ assert.equal(preflight.status,0,"production IPv4 HTTPS preflight failed");
 assert.equal(preflightStatus,200,"production preflight HTTP status");
 assert.ok(preflightCdn,"preflight must traverse Hostinger CDN");
 const paths=new Map([
-  ["/api/resource/routes",3],
-  ["/api/public/v1/locations/search",6],
-  ["/api/public/v1/transfer-options",2],
+  ["/api/resource/routes",2],
+  ["/api/public/v1/locations/search",2],
 ]);
 // Discover the exact three public RPC IDs from the matching local build.
 const wanted=new Map([["getLiveSearchAvailability",4],["getLiveTransferisePlaces",6],["searchLiveTransferise",2]]);
@@ -112,7 +112,7 @@ try {
       if(m.params.type==="Document"&&m.params.frameId===mainFrameId&&u.origin===base&&["/","/search"].includes(u.pathname)){
         docStatus=r.status;observe({type:"Document",path:u.pathname,status:r.status,cdn:r.headers?.server??r.headers?.Server??null});
       }
-      if(u.origin===base&&r.status>=400)observe({type:m.params.type,path:u.pathname,status:r.status});
+      if(u.origin===base&&(r.status>=400||u.pathname.startsWith("/_serverFn/")))observe({type:m.params.type,path:u.pathname.startsWith("/_serverFn/")?(ids.get(decodeURIComponent(u.pathname.slice("/_serverFn/".length)))??"unknown RPC"):u.pathname,status:r.status});
       if(u.origin===supplier)network.push({path:u.pathname,httpStatus:r.status});
     }
     if(m.method==="Network.loadingFailed"&&pageRequests.has(m.params.requestId)){
@@ -128,7 +128,7 @@ try {
       const allow=()=>{
         const used=counts.get(u.pathname)??0;
         if(phase==="done"||request.method!=="GET"||!paths.has(u.pathname)||used>=paths.get(u.pathname))return false;
-        if(u.pathname.endsWith("/locations/search")&&!["Geneva","Chamonix","Antalya","Rixos Downtown"].includes(u.searchParams.get("q")))return false;
+        if(u.pathname.endsWith("/locations/search")&&!["Antalya Airport","Rixos Downtown"].includes(u.searchParams.get("q")))return false;
         if(u.pathname.endsWith("/transfer-options")&&
           (u.searchParams.get("from")!=="airport-1"||u.searchParams.get("to")!=="resort-11"||
            u.searchParams.get("pc")!=="AIRPORTRIDEFINDER"||u.searchParams.get("adults")!=="2"))return false;
@@ -184,27 +184,41 @@ try {
     await navigate(base+"/");
     await until(async()=>{const v=await state();return docStatus===200&&v.origin===base&&v.enabled&&!v.locked;},"public search enabled",60000);
     console.log("HOME_ENABLED",JSON.stringify(await state()));
-    const checks=[
-      {provider:"transferise",from:"transferise|airport:1",to:"transferise|hotel:811",fromq:"Antalya",toq:"Rixos Downtown",tz:"Europe/Istanbul"},
-      {provider:"alps2alps",from:"alps2alps|airport-1",to:"alps2alps|resort-11",fromq:"Geneva",toq:"Chamonix",tz:"Europe/Zurich"},
-    ];
-    const reports=[];
-    for(const c of checks){
-      phase=c.provider;
-      const {provider,...params}=c;
-      await navigate(base+"/search?"+new URLSearchParams({...params,date,time:"14:00",pax:"2",bags:"2",currency:"EUR"}));
-      let report;
-      try {
-        await until(async()=>{report=await state();return docStatus===200&&report.origin===base&&report.results&&report.offers.some(o=>o.provider===provider&&o.bookingHost);},provider+" public offers and booking links",60000);
-      }catch(e){console.log("SEARCH_CHECK_FAILED",provider,e.message);}
-      report=await state();reports.push({provider,...report});
-      console.log("LIVE_SEARCH",JSON.stringify({provider,date,...report}));
+    // Alps public UI was already verified in run #1. Only diagnose Transferise.
+    phase="transferise";
+    const placesId=[...ids].find(([,name])=>name==="getLiveTransferisePlaces")[0];
+    async function places(query){
+      const payload=JSON.stringify(await toJSONAsync({data:{query}}));
+      const endpoint="/_serverFn/"+encodeURIComponent(placesId);
+      const reply=await evaluate("(async()=>{const r=await fetch("+JSON.stringify(endpoint)+",{method:'POST',headers:{'content-type':'application/json','accept':'application/json','x-tsr-serverfn':'true'},body:"+JSON.stringify(payload)+"});return {status:r.status,type:r.headers.get('content-type'),body:await r.text()};})()");
+      let value;
+      try{value=fromCrossJSON(JSON.parse(reply.body),{}).result;}catch{}
+      const records=value?.kind==="ok"&&Array.isArray(value.places)?value.places:[];
+      console.log("TRANSFERISE_PLACES",JSON.stringify({query,httpStatus:reply.status,contentType:reply.type,kind:value?.kind??"unreadable",code:["unavailable","forbidden","rate_limited","invalid"].includes(value?.code)?value.code:null,count:records.length,places:records.slice(0,35).map(p=>({id:p.id,name:p.name,kind:p.kind,iata:p.iata,timeZone:p.timeZone}))}));
+      return {kind:value?.kind,code:value?.code,records};
+    }
+    const from=await places("Antalya Airport");
+    const to=await places("Rixos Downtown");
+    assert.equal(from.kind,"ok","pickup autocomplete failed: "+from.code);
+    assert.equal(to.kind,"ok","destination autocomplete failed: "+to.code);
+    const airports=from.records.filter(p=>p.kind==="airport"&&(p.iata==="AYT"||/^Antalya Airport(?: \(AYT\))?$/i.test(p.name)));
+    const hotels=to.records.filter(p=>p.kind==="hotel"&&/^Rixos Downtown(?: Antalya)?(?: Hotel)?$/i.test(p.name));
+    assert.equal(airports.length,1,"unique verified Antalya airport");
+    assert.equal(hotels.length,1,"unique verified Rixos hotel");
+    const pickup=airports[0],destination=hotels[0];
+    const params={from:"transferise|"+pickup.id,to:"transferise|"+destination.id,fromq:"Antalya Airport",toq:"Rixos Downtown",tz:pickup.timeZone??"Europe/Istanbul"};
+    await navigate(base+"/search?"+new URLSearchParams({...params,date,time:"14:00",pax:"2",bags:"2",currency:"EUR"}));
+    let report;
+    try{
+      await until(async()=>{report=await state();return docStatus===200&&report.origin===base&&report.results&&report.offers.some(o=>o.provider==="transferise"&&o.bookingHost);},"Transferise public offers and booking links",40000);
+    }finally{
+      report=await state();
+      console.log("LIVE_SEARCH",JSON.stringify({provider:"transferise",date,...report}));
     }
     phase="done";
-    for(const report of reports)assert.ok(report.offers.some(o=>o.provider===report.provider&&o.bookingHost),report.provider+" no verified rendered offer");
     assert.deepEqual(unexpected,[],"unexpected requests");
     assert.deepEqual(interceptErrors,[],"interception errors");
-    console.log("PASS both public search routes with rendered offers and links; no booking clicks");
+    console.log("PASS Transferise live public search using actual returned place IDs; no booking clicks");
   }finally{
     console.log("LIVE_NETWORK",JSON.stringify({counts:Object.fromEntries(counts),rpcCounts:Object.fromEntries(rpcCounts),pageNetwork,challengePosts,network,unexpected,interceptErrors}));
   }
