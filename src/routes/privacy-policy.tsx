@@ -16,7 +16,7 @@ export const Route = createFileRoute("/privacy-policy")({
 function PrivacyPolicy() {
   return (
     <LegalPage title="Privacy Policy">
-      <p>This policy explains how AirportRideFinder handles information when you use our independent airport transfer comparison service. It covers this website, not the separate websites of transfer providers.</p>
+      <p>This policy explains how AirportRideFinder handles information when you use our independent airport transfer comparison service. It covers this website, not the separate websites of transfer providers. AirportRideFinder is operated by Moshe Barak, who is responsible for the processing of personal information by this website.</p>
 
       <LegalSection title="1. Information used to provide comparisons">
         <p>When you search, we use the pickup and destination information you enter or select, travel date and time, time zone, passenger numbers (including children and infants), luggage and equipment requirements, child-seat requirements, currency and other search preferences. We also use technical identifiers needed to match requests and results.</p>
@@ -46,7 +46,7 @@ function PrivacyPolicy() {
 
       <LegalSection title="5. Retention and international processing">
         <p>Search information is used to request and display offers; the comparison service has no customer booking-history account. Browser history, technical logs, provider records and analytics may persist separately. Operational request counters are time-limited. Analytics retention is governed by our property settings, and aggregated reports may be retained separately.</p>
-        <p>Hosting, analytics and transfer providers may process information in countries other than your own. The applicable transfer arrangements and safeguards depend on the recipient and the laws that apply.</p>
+        <p>Hosting, analytics, email and transfer providers may process information in countries other than your own. The applicable transfer arrangements and safeguards depend on the recipient and the laws that apply.</p>
       </LegalSection>
 
       <LegalSection title="6. Your rights">
@@ -54,7 +54,9 @@ function PrivacyPolicy() {
       </LegalSection>
 
       <LegalSection title="7. Contact and changes to this policy">
-        <p>Operator and privacy contact details are pending confirmation in this draft. We will update the policy when our processing activities or applicable requirements change.</p>
+        <p>For privacy questions or requests relating to your personal information, contact Moshe Barak at <a className={legalLinkClass} href="mailto:contact@airportridefinder.com">contact@airportridefinder.com</a>.</p>
+        <p>If you contact us by email, we use your email address, message and any information you choose to provide to respond, manage correspondence and meet applicable legal obligations. Our email service is provided by Zoho Mail. Please do not send payment information or sensitive personal information unless necessary.</p>
+        <p>We will update this policy when our processing activities or applicable requirements change.</p>
         <p>See also our <a className={legalLinkClass} href="/terms-of-use">Terms of Use</a>.</p>
       </LegalSection>
     </LegalPage>

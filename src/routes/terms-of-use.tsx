@@ -16,7 +16,7 @@ export const Route = createFileRoute("/terms-of-use")({
 function TermsOfUse() {
   return (
     <LegalPage title="Terms of Use">
-      <p>These terms explain the conditions for using AirportRideFinder, an independent airport transfer comparison website. They apply to your use of our website and do not replace the terms of any transfer provider you choose.</p>
+      <p>These terms explain the conditions for using AirportRideFinder, an independent airport transfer comparison website operated by Moshe Barak. They apply to your use of our website and do not replace the terms of any transfer provider you choose.</p>
 
       <LegalSection title="1. Our role">
         <p>AirportRideFinder helps you find and compare offers from participating third-party providers. We do not operate vehicles, provide transportation, accept transfer reservations or collect payment for transfers. We are not a party to the contract for transportation between you and the provider.</p>
@@ -51,7 +51,7 @@ function TermsOfUse() {
 
       <LegalSection title="7. Privacy and updates">
         <p>Our <a className={legalLinkClass} href="/privacy-policy">Privacy Policy</a> explains how we handle information and optional analytics. We may update these terms as the website changes. Changes do not override rights or obligations that have already arisen under applicable law.</p>
-        <p>Operator identity, contact details and the effective date are pending confirmation in this draft. No exclusive jurisdiction or governing-law clause has been selected.</p>
+        <p>For questions about these terms or the comparison website, contact Moshe Barak at <a className={legalLinkClass} href="mailto:contact@airportridefinder.com">contact@airportridefinder.com</a>. For questions about an existing booking, contact your transfer provider.</p>
       </LegalSection>
     </LegalPage>
   );

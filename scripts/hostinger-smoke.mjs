@@ -188,6 +188,9 @@ await withServer({}, async () => {
     assert.ok(legal.includes('href="https://www.airportridefinder.com'+path+'"'));
     assert.match(legal, /href="\/privacy-policy"/);
     assert.match(legal, /href="\/terms-of-use"/);
+    assert.match(legal, /Moshe Barak/);
+    assert.match(legal, /href="mailto:contact@airportridefinder\.com"/);
+    assert.doesNotMatch(legal, /admin@airportridefinder\.com/);
     assert.doesNotMatch(legal, /<script[^>]*src="https:\/\/www\.googletagmanager\.com/);
   }
   assert.match(home, /href="\/privacy-policy"/);
