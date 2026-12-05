@@ -170,6 +170,8 @@ await withServer({}, async () => {
     assert.equal(other.headers["strict-transport-security"],undefined,"HSTS must not affect unrelated or temporary hosts");
   }
   const home = await check("/");
+  assert.match(home, /href="mailto:contact@airportridefinder\.com"/);
+  assert.doesNotMatch(home, /admin@airportridefinder\.com/);
   assert.match(home, /Compare Airport Transfer Prices Worldwide/);
   assert.match(home, /content="noindex, nofollow"/i);
   assert.match(home, /https:\/\/www\.airportridefinder\.com\//);

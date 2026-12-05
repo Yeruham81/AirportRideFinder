@@ -24,6 +24,8 @@ jobs:
         run: node scripts/verify-security-dependencies.mjs
       - name: Unit tests (mocked APIs)
         run: bunx vitest run
+      - name: Test public availability monitor (offline fixtures)
+        run: node --test scripts/test-public-health.mjs
       - name: Production build (regenerates TanStack route types)
         run: bun run build
       - name: Confirm default output is not relocated
