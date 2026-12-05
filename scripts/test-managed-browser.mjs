@@ -259,12 +259,47 @@ try {
     assert.equal(documentResponses.get(result.loaderId).status,200);
     await drainNetwork();
   }
+  // Only synthetic browser data. Do not dump the URL query, HTML, cookies,
+  // storage values, provider tokens or analytics event payloads into CI logs.
+  async function consentSnapshot(stage) {
+    const details=await evaluate("(" + (() => {
+      const inspect=el=>{
+        const r=el.getBoundingClientRect(), style=getComputedStyle(el);
+        const hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+        return {label:el.textContent.trim(), connected:el.isConnected, disabled:el.disabled,
+          rect:{x:r.x,y:r.y,width:r.width,height:r.height},
+          display:style.display,visibility:style.visibility,pointerEvents:style.pointerEvents,
+          hitTag:hit?.tagName??null,hitClass:typeof hit?.className==="string"?hit.className.slice(0,160):null,
+          hitInside:!!hit&&el.contains(hit)};
+      };
+      const buttons=[...document.querySelectorAll("button")].filter(el=>
+        ["Cookie settings","Reject analytics","Accept analytics","Cancel"].includes(el.textContent.trim()));
+      return {path:location.pathname,origin:location.origin,readyState:document.readyState,
+        viewport:{width:innerWidth,height:innerHeight,scrollX,scrollY,documentHeight:document.documentElement.scrollHeight},
+        buttons:buttons.map(inspect),
+        panel:!!document.querySelector('[aria-label="Analytics privacy preferences"]'),
+        homeLink:!!document.querySelector('a[aria-label="AirportRideFinder home"]'),
+        footer:!!document.querySelector("footer"),
+        rootError:document.body.innerText.includes("This page didn't load"),
+        tagLoaded:window.__arfMockTagLoaded===true,
+        disabled:window["ga-disable-G-Y7CJTR9LW1"]===true,
+        csp:(window.__arfCspEvents||[]).map(e=>({disposition:e.disposition,directive:e.directive}))};
+    }).toString()+")()");
+    console.log("CONSENT_DIAGNOSTIC "+JSON.stringify({stage,tagLoads,exceptionCount:exceptions.length,
+      pendingRequests:networkInFlight.size,pendingInterceptions:interceptPending.size,...details}));
+  }
   const visible=label=>evaluate("[...document.querySelectorAll('button')].some(el=>el.textContent.trim()==="+JSON.stringify(label)+" && el.isConnected && !el.disabled && el.getClientRects().length>0)");
   // Wait for the mounted, visible control after each route transition. Use
   // a real browser pointer click rather than a silent optional DOM click.
   async function button(label) {
     const selector="[...document.querySelectorAll('button')].find(el=>el.textContent.trim()==="+JSON.stringify(label)+" && el.isConnected && !el.disabled && el.getClientRects().length>0)";
-    const point=await until(async()=>evaluate("(()=>{const el="+selector+";if(!el)return null;el.scrollIntoView({block:'center',inline:'center'});const r=el.getBoundingClientRect();const x=r.x+r.width/2,y=r.y+r.height/2;return el.contains(document.elementFromPoint(x,y))?{x,y}:null;})()"),"clickable "+label);
+    let point;
+    try {
+      point=await until(async()=>evaluate("(()=>{const el="+selector+";if(!el)return null;el.scrollIntoView({block:'center',inline:'center'});const r=el.getBoundingClientRect();const x=r.x+r.width/2,y=r.y+r.height/2;return el.contains(document.elementFromPoint(x,y))?{x,y}:null;})()"),"clickable "+label);
+    } catch(error) {
+      await consentSnapshot("not clickable: "+label);
+      throw error;
+    }
     await cdp("Input.dispatchMouseEvent",{type:"mouseMoved",...point});
     await cdp("Input.dispatchMouseEvent",{type:"mousePressed",...point,button:"left",clickCount:1});
     await cdp("Input.dispatchMouseEvent",{type:"mouseReleased",...point,button:"left",clickCount:1});
@@ -278,7 +313,7 @@ try {
       await drainNetwork();
       await button("Cookie settings");
       try { await until(()=>visible("Reject analytics"),label,2000); return; }
-      catch(error){if(attempt===2)throw error;}
+      catch(error){await consentSnapshot(label+" attempt "+(attempt+1));if(attempt===2)throw error;}
     }
   }
   const queued=()=>evaluate("(window.dataLayer||[]).map(entry=>Array.from(entry))");
@@ -294,7 +329,9 @@ try {
   await until(()=>visible("Cookie settings"),"saved rejection");
   assert.equal(await visible("Accept analytics"),false);
   assert.equal(tagLoads,0);
+  await consentSnapshot("before reopening on search");
   await openPreferences("reopened preferences");
+  await consentSnapshot("reopened on search");
   assert.equal(await visible("Accept analytics"),true);
   await button("Accept analytics");
   await until(()=>evaluate("window.__arfMockTagLoaded===true"),"stub tag loaded");
@@ -307,7 +344,9 @@ try {
   await until(()=>evaluate("location.pathname==='/' && window.__arfAnalyticsSentinel===123"),"consented SPA navigation");
   await until(async()=> (await queued()).filter(c=>c[0]==="event"&&c[1]==="page_view").length===2,"second page view");
   assert.equal(tagLoads,1);
+  await consentSnapshot("after navigation to home");
   await openPreferences("withdraw preferences");
+  await consentSnapshot("withdraw panel opened");
   await button("Reject analytics");
   await until(()=>evaluate("window['ga-disable-G-Y7CJTR9LW1']===true"),"measurement disabled");
   await publicNavigate("/search?fromq=ARF_PRIVATE_ADDRESS");
