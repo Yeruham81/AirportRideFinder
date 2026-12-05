@@ -18,7 +18,9 @@ export function AnalyticsControls() {
   useEffect(() => {
     if (ready) syncAnalyticsPage(path);
   }, [ready, choice, path]);
-  if (!ready || !publicAnalyticsPage(path)) return null;
+  const measuredPage = publicAnalyticsPage(path);
+  const legalPage = path === "/privacy-policy" || path === "/terms-of-use";
+  if (!ready || (!measuredPage && !legalPage)) return null;
   function choose(value: AnalyticsConsent) {
     saveAnalyticsConsent(value);
     setChoice(value);
@@ -32,14 +34,15 @@ export function AnalyticsControls() {
           Cookie settings
         </button>
       </div>
-      {(choice === null || editing) && (
+      {((measuredPage && choice === null) || editing) && (
         <section aria-label="Analytics privacy preferences"
           className="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-2xl rounded-xl border bg-card p-4 shadow-lg sm:p-5">
           <h2 className="font-display text-base font-bold">Your privacy choices</h2>
           <p className="mt-1 text-sm text-muted-foreground">
             We use optional Google Analytics cookies to understand how our website is used.
             Analytics is off unless you accept. You can change your choice at any time in Cookie settings.
-            Read <a className="underline" href="https://policies.google.com/privacy"
+            Read our <a className="underline" href="/privacy-policy">Privacy Policy</a> and{" "}
+            <a className="underline" href="https://policies.google.com/privacy"
               target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Google's privacy policy</a>.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
@@ -47,7 +50,7 @@ export function AnalyticsControls() {
               onClick={() => choose("denied")}>Reject analytics</button>
             <button type="button" className="rounded-lg border border-primary bg-card px-4 py-2 text-sm font-semibold text-primary"
               onClick={() => choose("granted")}>Accept analytics</button>
-            {editing && choice !== null && <button type="button" className="px-3 py-2 text-sm underline" onClick={() => setEditing(false)}>Cancel</button>}
+            {editing && (choice !== null || legalPage) && <button type="button" className="px-3 py-2 text-sm underline" onClick={() => setEditing(false)}>Cancel</button>}
           </div>
         </section>
       )}
