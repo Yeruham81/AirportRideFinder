@@ -57,7 +57,7 @@ try {
   const pages=await (await fetch("http://127.0.0.1:"+port+"/json/list")).json();
   const page=pages.find(x=>x.type==="page");assert.ok(page?.webSocketDebuggerUrl);
   ws=new WebSocket(page.webSocketDebuggerUrl);await once(ws,"open");
-  let next=0,phase="locked",docStatus=null,mainFrameId=null;
+  let next=0,phase="locked",docStatus=null,mainFrameId=null,challengePosts=0;
   const pageRequests=new Map(),pageNetwork=[];
   const observe=(item)=>{if(pageNetwork.length<80)pageNetwork.push(item);};
   const pending=new Map(),counts=new Map(),network=[],unexpected=[],interceptErrors=[],supplierIds=new Map();
@@ -109,6 +109,14 @@ try {
         counts.set(u.pathname,used+1);return true;
       };
       if(u.origin===base && request.method==="GET")action=cdp("Fetch.continueRequest",{requestId});
+      // Let the real CDN challenge run normally, only during initial navigation.
+      // No bypass, forged token, cookie injection, or generic POST permission.
+      else if(phase==="locked"&&u.origin===base&&request.method==="POST"&&
+        u.pathname==="/hcdn-cgi/jschallenge-validate"&&!u.search&&challengePosts<3&&
+        m.params.frameId===mainFrameId&&docStatus===403){
+        challengePosts++;
+        action=cdp("Fetch.continueRequest",{requestId});
+      }
       else if(u.origin==="https://fonts.googleapis.com")action=cdp("Fetch.fulfillRequest",{requestId,responseCode:200,responseHeaders:[{name:"Content-Type",value:"text/css"}],body:""});
       else if(u.origin===supplier&&allow())action=cdp("Fetch.continueRequest",{requestId});
       else{
@@ -137,7 +145,7 @@ try {
       return docStatus===200&&state.origin===base&&["interactive","complete"].includes(state.ready)&&state.locked;
     },"production locked HTTPS page",60000);
   } finally {
-    console.log("PAGE_PREFLIGHT",JSON.stringify({docStatus,state,pageNetwork,unexpected,interceptErrors}));
+    console.log("PAGE_PREFLIGHT",JSON.stringify({docStatus,state,pageNetwork,challengePosts,unexpected,interceptErrors}));
   }
   assert.deepEqual(unexpected,[],"unexpected requests before probe");
   phase="probe";
