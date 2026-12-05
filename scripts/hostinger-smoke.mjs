@@ -295,6 +295,65 @@ await withServer({
   assert.equal(home.headers["strict-transport-security"],"max-age=300");
   assert.match(home.body,/content="index, follow"/i);
   assert.match(home.body,/https:\/\/www\.airportridefinder\.com\//i);
+  // Inspect the actual server-rendered HTML and existing public assets.
+  const head = home.body.match(/<head[^>]*>([\s\S]*?)<\/head>/i)?.[1] ?? "";
+  function tagValue(tagName, key, value, attribute) {
+    const tags = [...head.matchAll(new RegExp("<"+tagName+"\\b[^>]*>", "gi"))].map(m=>m[0]);
+    const matching = tags.filter(tag=>tag.includes(key+'="'+value+'"'));
+    assert.equal(matching.length,1,key+"="+value+" must occur once");
+    const attr=matching[0].match(new RegExp(attribute+'="([^"]+)"'));
+    assert.ok(attr,"missing "+attribute+" for "+value);
+    return attr[1];
+  }
+  const origin="https://www.airportridefinder.com";
+  const title="Compare Airport Transfer Prices Worldwide | AirportRideFinder";
+  assert.equal(head.match(/<title>([^<]*)<\/title>/i)?.[1],title);
+  assert.equal(tagValue("link","rel","canonical","href"),origin+"/");
+  assert.equal(tagValue("meta","property","og:url","content"),origin+"/");
+  assert.equal(tagValue("meta","property","og:title","content"),title);
+  assert.equal(tagValue("meta","name","twitter:title","content"),title);
+  const description=tagValue("meta","name","description","content");
+  assert.equal(tagValue("meta","property","og:description","content"),description);
+  assert.equal(tagValue("meta","name","twitter:description","content"),description);
+  assert.equal(tagValue("meta","name","twitter:card","content"),"summary_large_image");
+  const image=new URL(tagValue("meta","property","og:image","content"));
+  assert.equal(image.origin,origin);
+  assert.match(image.pathname,/^\/assets\/hero-airport-.*\.jpg$/);
+  assert.equal(tagValue("meta","name","twitter:image","content"),image.href);
+  assert.equal(tagValue("meta","property","og:image:type","content"),"image/jpeg");
+  assert.equal(tagValue("meta","name","twitter:image:alt","content"),tagValue("meta","property","og:image:alt","content"));
+  const imageResponse=await fetch(base+image.pathname);
+  assert.equal(imageResponse.status,200);
+  assert.match(imageResponse.headers.get("content-type")??"",/image\/jpeg/);
+  assert.ok((await imageResponse.arrayBuffer()).byteLength>1000);
+  const iconPath=tagValue("link","rel","icon","href");
+  assert.equal(iconPath,"/favicon.ico");
+  const iconResponse=await fetch(base+iconPath);
+  assert.equal(iconResponse.status,200);
+  const ico=Buffer.from(await iconResponse.arrayBuffer());
+  assert.equal(ico.readUInt16LE(2),1,"ICO format");
+  const entries=Array.from({length:ico.readUInt16LE(4)},(_,i)=>[ico[6+i*16]||256,ico[7+i*16]||256]);
+  console.log("FAVICON_DIMENSIONS",JSON.stringify(entries));
+  assert.ok(entries.some(([w,h])=>w===h && w>=48),"favicon must include a square image of at least 48px");
+  const jsonLd=[...home.body.matchAll(/<script\b[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi)];
+  assert.equal(jsonLd.length,1,"one SSR JSON-LD graph");
+  const graph=JSON.parse(jsonLd[0][1]);
+  assert.equal(graph["@context"],"https://schema.org");
+  assert.deepEqual(graph["@graph"].map(node=>node["@type"]),["Organization","WebSite","WebPage","Service"]);
+  for(const node of graph["@graph"]) {
+    assert.equal(node.url,origin+"/");
+    assert.ok(node["@id"].startsWith(origin+"/#"));
+  }
+  assert.equal(graph["@graph"][1].name,"AirportRideFinder");
+  assert.equal(graph["@graph"][3].serviceType,"Airport transfer comparison");
+  assert.doesNotMatch(JSON.stringify(graph),/TaxiService|AggregateRating|SearchAction|bookingUrl/);
+  const robots=await probe("www.airportridefinder.com","GET","/robots.txt");
+  assert.equal(robots.body,await readFile("public/robots.txt","utf8"));
+  assert.match(robots.body,/Disallow: \/search/);
+  assert.match(robots.body,/Disallow: \/_serverFn/);
+  const sitemap=await probe("www.airportridefinder.com","GET","/sitemap.xml");
+  assert.deepEqual([...sitemap.body.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m=>m[1]),[origin+"/"]);
+  console.log("PASS SSR metadata, social image, favicon, JSON-LD, robots and sitemap");
   for(const [host,path,status] of [
     ["www.airportridefinder.com","/search",200],
     ["www.airportridefinder.com","/search?fromq=example",200],
@@ -308,6 +367,10 @@ await withServer({
     assert.equal(r.status,status,host+path);
     assert.match(r.headers["x-robots-tag"]??"",/noindex, nofollow/i,host+path);
     assert.match(r.headers["cache-control"]??"",/no-store/);
+    if(path.startsWith("/search") || path.endsWith("-preview")){
+      assert.doesNotMatch(r.body,/<script\b[^>]*type="application\/ld\+json"/i);
+      assert.doesNotMatch(r.body,/<meta\b[^>]*property="og:image"/i);
+    }
   }
   console.log("PASS explicit SEO release limited to canonical successful landing");
 });
