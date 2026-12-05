@@ -78,6 +78,7 @@ try {
   const publicOrigin="https://www.airportridefinder.com";
   const tagUrl="https://www.googletagmanager.com/gtag/js?id=G-Y7CJTR9LW1";
   let canonicalTest=false, tagLoads=0;
+  const canonicalResponses=[], boundaryErrors=[];
   function localCanonicalResponse(request) {
     const url=new URL(request.url);
     return new Promise((resolve,reject)=>{
@@ -85,6 +86,10 @@ try {
         !["host","content-length","accept-encoding","connection","transfer-encoding"].includes(key.toLowerCase())));
       headers.Host=url.host;
       headers["Accept-Encoding"]="identity";
+      // This trusted local test relay terminates the simulated HTTPS connection.
+      // Reproduce the scheme header of the actual reverse proxy; never change
+      // the incoming browser Origin or relax production RPC checks.
+      headers["X-Forwarded-Proto"]="https";
       const req=httpRequest({hostname:"127.0.0.1",port,path:url.pathname+url.search,method:request.method,headers},res=>{
         const chunks=[];
         res.on("data",chunk=>chunks.push(chunk));res.on("error",reject);
@@ -95,7 +100,12 @@ try {
             if(!["connection","transfer-encoding","content-length","keep-alive"].includes(name.toLowerCase()))
               responseHeaders.push({name,value});
           }
-          resolve({responseCode:res.statusCode,responseHeaders,body:Buffer.concat(chunks).toString("base64")});
+          const body=Buffer.concat(chunks);
+          canonicalResponses.push({method:request.method,path:url.pathname,status:res.statusCode,
+            type:String(res.headers["content-type"]??"").split(";")[0],
+            bytes:body.length, rpc: url.pathname.startsWith("/_serverFn"),
+            originMatches: !headers.Origin && !headers.origin || (headers.Origin??headers.origin)===publicOrigin});
+          resolve({responseCode:res.statusCode,responseHeaders,body:body.toString("base64")});
         });
       });
       req.setTimeout(10000,()=>req.destroy(Error("canonical loopback request timed out")));
@@ -126,6 +136,14 @@ try {
       return;
     }
     if(m.method==="Runtime.exceptionThrown")exceptions.push(m.params.exceptionDetails?.exception?.description??m.params.exceptionDetails?.text??"exception");
+    if(canonicalTest && m.method==="Runtime.consoleAPICalled" && m.params.type==="error"){
+      // Only isolated synthetic data are in this browser. Record a bounded,
+      // query-stripped diagnostic of errors caught by React's error boundary.
+      const redact=value=>String(value??"").replace(/https?:\/\/[^\s"'<>]+/g,raw=>{
+        try{const u=new URL(raw);return u.origin+u.pathname;}catch{return "[url]";}
+      }).replace(/ARF_PRIVATE_[A-Z_]+/g,"[synthetic location]").slice(0,600);
+      boundaryErrors.push(m.params.args.map(arg=>redact(arg.description??arg.value??arg.type)));
+    }
     if(m.method==="Network.requestWillBeSent"){
       networkInFlight.add(m.params.requestId);networkActivity();
     }
@@ -286,7 +304,8 @@ try {
         csp:(window.__arfCspEvents||[]).map(e=>({disposition:e.disposition,directive:e.directive}))};
     }).toString()+")()");
     console.log("CONSENT_DIAGNOSTIC "+JSON.stringify({stage,tagLoads,exceptionCount:exceptions.length,
-      pendingRequests:networkInFlight.size,pendingInterceptions:interceptPending.size,...details}));
+      pendingRequests:networkInFlight.size,pendingInterceptions:interceptPending.size,
+      recentResponses:canonicalResponses.slice(-12),boundaryErrors:boundaryErrors.slice(-6),...details}));
   }
   const visible=label=>evaluate("[...document.querySelectorAll('button')].some(el=>el.textContent.trim()==="+JSON.stringify(label)+" && el.isConnected && !el.disabled && el.getClientRects().length>0)");
   // Wait for the mounted, visible control after each route transition. Use
@@ -344,7 +363,10 @@ try {
   await until(()=>evaluate("location.pathname==='/' && window.__arfAnalyticsSentinel===123"),"consented SPA navigation");
   await until(async()=> (await queued()).filter(c=>c[0]==="event"&&c[1]==="page_view").length===2,"second page view");
   assert.equal(tagLoads,1);
+  await drainNetwork();
   await consentSnapshot("after navigation to home");
+  assert.equal(await evaluate("document.body.innerText.includes(\"This page didn't load\")"),false,"canonical navigation failed; inspect CONSENT_DIAGNOSTIC");
+  assert.ok(canonicalResponses.every(r=>r.status<400),"canonical local relay returned an HTTP error");
   await openPreferences("withdraw preferences");
   await consentSnapshot("withdraw panel opened");
   await button("Reject analytics");
