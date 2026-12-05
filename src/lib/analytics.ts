@@ -14,6 +14,7 @@ const denied = { analytics_storage: "denied", ad_storage: "denied", ad_user_data
 const granted = { ...denied, analytics_storage: "granted" };
 let configured = false;
 let currentPage: string | undefined;
+let currentContext: ReturnType<typeof pageContext> | undefined;
 let memoryChoice: { choice: AnalyticsConsent; at: number } | undefined;
 
 export function publicAnalyticsPage(path: string): boolean {
@@ -115,6 +116,62 @@ export function syncAnalyticsPage(path: string) {
       w.gtag?.("config", MEASUREMENT_ID, { ...context, send_page_view: false, update: true });
     }
     currentPage = path;
+    currentContext = context;
+    w.gtag?.("set", context);
     w.gtag?.("event", "page_view", { ...context, send_to: MEASUREMENT_ID });
   } catch { /* Optional measurement must never interfere with the application. */ }
+}
+
+type SearchMetrics = { passengers: number; bags: number; currency: "EUR" | "GBP" | "USD" };
+type ProviderMetrics = { provider: "transferise" | "alps2alps"; vehicle_category: string; currency: string };
+type OutcomeMetrics = { offer_count: number; provider_count: number; failed_provider_count: number };
+type AnalyticsEvent =
+  | { name: "transfer_search"; data: SearchMetrics }
+  | { name: "transfer_results" | "transfer_no_results" | "transfer_search_error"; data: OutcomeMetrics }
+  | { name: "provider_click"; data: ProviderMetrics }
+  | { name: "filter_used"; data: { filter_type: "category" | "provider" | "price" | "passengers" | "bags" | "sort" | "multiple" } }
+  | { name: "refresh_prices" };
+
+// Explicitly select only enumerated and bounded fields; never forward search
+// objects, location labels, provider IDs for locations, URLs or error messages.
+const categories = ["economy_sedan", "standard_sedan", "comfort_sedan", "business_sedan", "executive", "minivan", "minibus", "unclassified"];
+const count = (value: number, max: number) => Number.isSafeInteger(value) && value >= 0 && value <= max;
+export function trackTransferEvent(event: AnalyticsEvent): boolean {
+  const w = tagWindow();
+  if (!w || w.location.pathname !== "/search" || readAnalyticsConsent() !== "granted") return false;
+  try {
+    let fields: Record<string, string | number> = {};
+    switch (event.name) {
+      case "transfer_search": {
+        const { passengers, bags, currency } = event.data;
+        if (!count(passengers, 16) || passengers === 0 || !count(bags, 16) || !["EUR", "GBP", "USD"].includes(currency)) return false;
+        fields = { passengers, bags, currency };
+        break;
+      }
+      case "transfer_results":
+      case "transfer_no_results":
+      case "transfer_search_error": {
+        const { offer_count, provider_count, failed_provider_count } = event.data;
+        if (!count(offer_count, 100000) || !count(provider_count, 100) || !count(failed_provider_count, provider_count)) return false;
+        fields = { offer_count, provider_count, failed_provider_count };
+        break;
+      }
+      case "provider_click": {
+        const { provider, vehicle_category, currency } = event.data;
+        if (!["transferise", "alps2alps"].includes(provider) || !categories.includes(vehicle_category) || !["EUR", "GBP", "USD"].includes(currency)) return false;
+        fields = { provider, vehicle_category, currency };
+        break;
+      }
+      case "filter_used":
+        if (!["category", "provider", "price", "passengers", "bags", "sort", "multiple"].includes(event.data.filter_type)) return false;
+        fields = { filter_type: event.data.filter_type };
+        break;
+      case "refresh_prices": break;
+      default: return false;
+    }
+    syncAnalyticsPage("/search");
+    if (!configured || !currentContext || !w.gtag || w[DISABLE_KEY]) return false;
+    w.gtag("event", event.name, { ...currentContext, ...fields, send_to: MEASUREMENT_ID });
+    return true;
+  } catch { return false; }
 }

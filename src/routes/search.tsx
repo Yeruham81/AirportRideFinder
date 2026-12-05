@@ -2,7 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LiveSearchForm } from "@/components/live/LiveSearchForm";
 import { LiveResults } from "@/components/live/LiveResults";
-import type { LiveLocation, LiveSearchResponse } from "@/domain/live";
+import { livePassengerCount, type LiveLocation, type LiveSearchResponse } from "@/domain/live";
+import { trackTransferEvent } from "@/lib/analytics";
 import { getLiveAdapters } from "@/providers/live-registry";
 import {
   getLiveSearchAvailability,
@@ -59,6 +60,7 @@ function SearchPage() {
       return;
     }
     setState({ kind: "loading" });
+    let measured = false;
     void (async () => {
       const [from, to] = await Promise.all([
         resolveLiveSelection(params.from, params.fromq, availability.providers),
@@ -78,19 +80,38 @@ function SearchPage() {
         setState({ kind: "error", message: built.message });
         return;
       }
+      measured = trackTransferEvent({ name: "transfer_search", data: {
+        passengers: livePassengerCount(built.request),
+        bags: built.request.luggage,
+        currency: built.request.currency,
+      } });
       const response = await searchLiveTransfers(
         built.request,
         getLiveAdapters(availability.providers, {
           transferise: (data) => searchLiveTransferise({ data }),
         }),
       );
-      if (active && request === generation.current) setState({ kind: "ok", response });
+      if (active && request === generation.current) {
+        setState({ kind: "ok", response });
+        if (measured) {
+          const failed = response.results.filter(r => r.status === "error" || r.status === "timeout").length;
+          const offers = response.results.flatMap(r => r.offers).filter(o => o.price.currency === response.request.currency).length;
+          trackTransferEvent({
+            name: offers > 0 ? "transfer_results" : failed > 0 ? "transfer_search_error" : "transfer_no_results",
+            data: { offer_count: offers, provider_count: response.results.length, failed_provider_count: failed },
+          });
+        }
+      }
     })().catch(() => {
-      if (active && request === generation.current)
+      if (active && request === generation.current) {
         setState({
           kind: "error",
           message: "The search could not be completed. Please try again.",
         });
+        if (measured) trackTransferEvent({ name: "transfer_search_error", data: {
+          offer_count: 0, provider_count: 0, failed_provider_count: 0,
+        } });
+      }
     });
     return () => {
       active = false;
@@ -106,9 +127,26 @@ function SearchPage() {
     [state, filterKey],
   );
   const update = (patch: Partial<LiveSearchParams>) => {
+    if (vm) {
+      const next = parseLiveFilters({ ...params, ...patch });
+      const changed = [
+        next.category !== filters.category ? "category" : null,
+        next.provider !== filters.provider ? "provider" : null,
+        next.min !== filters.min || next.max !== filters.max ? "price" : null,
+        next.minPassengers !== filters.minPassengers ? "passengers" : null,
+        next.minBags !== filters.minBags ? "bags" : null,
+        next.sort !== filters.sort ? "sort" : null,
+      ].filter((value): value is "category" | "provider" | "price" | "passengers" | "bags" | "sort" => value !== null);
+      if (changed.length) trackTransferEvent({ name: "filter_used", data: {
+        filter_type: changed.length === 1 ? changed[0]! : "multiple",
+      } });
+    }
     void navigate({ search: (old) => ({ ...old, ...patch }), replace: true, resetScroll: false });
   };
-  const refresh = () => update({ r: crypto.randomUUID() });
+  const refresh = () => {
+    trackTransferEvent({ name: "refresh_prices" });
+    update({ r: crypto.randomUUID() });
+  };
   return (
     <>
       <div className="border-b bg-secondary/50">

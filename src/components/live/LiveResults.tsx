@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { trackTransferEvent } from "@/lib/analytics";
 import { ArrowUpRight, Briefcase, CarFront, SlidersHorizontal, UsersRound } from "lucide-react";
 import type { LiveOffer } from "@/domain/live";
 import { livePassengerCount, liveProviderName } from "@/domain/live";
@@ -68,7 +69,13 @@ function LiveBookingButton({ offer, onRefresh }: { offer: LiveOffer; onRefresh: 
         if (Date.now() >= offer.expiresAt) {
           event.preventDefault();
           setExpired(true);
+          return;
         }
+        if (!event.defaultPrevented) trackTransferEvent({ name: "provider_click", data: {
+          provider: offer.providerId,
+          vehicle_category: offer.category,
+          currency: offer.price.currency,
+        } });
       }}
     >
       Continue to {liveProviderName(offer.providerId)}{" "}
