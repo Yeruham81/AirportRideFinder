@@ -29,9 +29,9 @@ export function analyticsAvailable(): boolean {
 function validChoice(value: unknown): value is { choice: AnalyticsConsent; at: number } {
   if (!value || typeof value !== "object") return false;
   const entry = value as Record<string, unknown>;
-  return (entry.choice === "granted" || entry.choice === "denied") &&
-    typeof entry.at === "number" && Number.isFinite(entry.at) &&
-    entry.at <= Date.now() && Date.now() - entry.at < MAX_AGE;
+  return (entry["choice"] === "granted" || entry["choice"] === "denied") &&
+    typeof entry["at"] === "number" && Number.isFinite(entry["at"]) &&
+    entry["at"] <= Date.now() && Date.now() - entry["at"] < MAX_AGE;
 }
 export function readAnalyticsConsent(): AnalyticsConsent | null {
   const w = tagWindow();
@@ -55,7 +55,7 @@ export function saveAnalyticsConsent(choice: AnalyticsConsent) {
     // Clear only GA cookies belonging to this site, not provider or other cookies.
     try {
       for (const name of document.cookie.split(";").map(x => x.trim().split("=")[0])) {
-        if (!/^_ga(?:_[A-Z0-9]+)?$/i.test(name)) continue;
+        if (!name || !/^_ga(?:_[A-Z0-9]+)?$/i.test(name)) continue;
         for (const domain of ["", "; Domain=airportridefinder.com", "; Domain=www.airportridefinder.com"]) {
           document.cookie = name + "=; Max-Age=0; Path=/; Secure; SameSite=Lax" + domain;
         }
