@@ -264,7 +264,8 @@ const sectionColor: Record<string, string> = {
  unclassified:"border-slate-200 bg-slate-50",
 };
 function CategoryNav({sections,label}:{sections:LiveViewModel["sections"];label:string}){
- return <nav aria-label={label} className="flex flex-wrap gap-2">
+ return <nav aria-label={label} className="flex flex-wrap items-center gap-2">
+ <span className="text-sm font-medium text-muted-foreground">Jump to:</span>
  {sections.map(s=><a key={s.category} href={`#live-${s.category}`} className="rounded-full border bg-card px-3 py-1.5 text-sm font-semibold text-primary hover:bg-accent">{shortCategory[s.category]}</a>)}
  </nav>;
 }
@@ -292,7 +293,7 @@ export function LiveResults({
   return (
     <section id="live-results-top" className="scroll-mt-24 space-y-5" aria-label="Transfer search results">
       <div>
-        <h1 className="font-display text-2xl font-extrabold">Airport transfer offers</h1>
+        <h1 tabIndex={-1} className="font-display text-2xl font-extrabold">Airport transfer offers</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           {r.from.label} → {r.to.label}
           <br />

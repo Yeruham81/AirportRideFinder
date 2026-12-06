@@ -8,6 +8,7 @@ import { validTransferisePickupZone } from "@/providers/transferise/locations";
 import { loadLiveAlpsCatalog, searchLiveLocations } from "@/search/live-locations";
 import { resolveGlobalPickupTimeZone } from "@/search/global-location.functions";
 import { commitGlobalSearch } from "@/search/global-search-intent";
+import { requestResultsScroll,cancelResultsScroll } from "@/search/results-scroll";
 import { quoteReadyLocation, searchGlobalSuggestions, searchLocalAirports } from "@/search/global-location-ui";
 import {
   buildLiveRequest,
@@ -119,10 +120,15 @@ export function LiveSearchForm({
     }
     setBusy(true);
     setFeedback(null);
+    let scrollId:string|undefined;
     try {
       const params=liveSearchParams(built.request);
-      await navigate({ to: "/search", search: from.global||to.global?commitGlobalSearch(params):params });
+      const search=from.global||to.global?commitGlobalSearch(params):params;
+      scrollId=search.r;
+      requestResultsScroll(scrollId);
+      await navigate({ to: "/search", search });
     } catch {
+      cancelResultsScroll(scrollId);
       setFeedback("The search could not be opened. Please try again.");
     } finally {
       setBusy(false);

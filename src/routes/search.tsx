@@ -9,6 +9,7 @@ import {
   searchLiveTransferise,
 } from "@/search/live-transferise.functions";
 import { commitGlobalSearch, isPrivateSearch, isGlobalSelectionId, peekGlobalSearch, takeGlobalSearch, comparisonInput } from "@/search/global-search-intent";
+import { consumeResultsScroll,cancelResultsScroll } from "@/search/results-scroll";
 import { mergeGlobalComparison } from "@/search/merge-global-comparison";
 import type { GlobalComparisonResult } from "@/search/global-comparison.types";
 import { resolveMappedSelection } from "@/search/global-selection";
@@ -38,8 +39,8 @@ export const Route = createFileRoute("/search")({
 });
 type SearchState =
   | { kind: "idle" | "loading" }
-  | { kind: "error"; message: string }
-  | { kind: "ok"; response: LiveSearchResponse };
+  | { kind: "error"; message: string; searchKey:string }
+  | { kind: "ok"; response: LiveSearchResponse; searchKey:string };
 
 function SearchPage() {
   const availability = Route.useLoaderData();
@@ -72,7 +73,7 @@ function SearchPage() {
       const searchParams=privateRoute?takeGlobalSearch(params.r):params;
       setCommitted(privateRoute?searchParams:null);
       if(!searchParams||(!privateRoute&&(isGlobalSelectionId(params.from)||isGlobalSelectionId(params.to)))){
-        setState({kind:"error",message:"Please start a new search."});return;
+        setState({kind:"error",message:"Please start a new search.",searchKey:key});return;
       }
       if(!searchParams.from||!searchParams.to){setState({kind:"idle"});return;}
       // Load the quote engine only for committed searches, in parallel with
@@ -87,13 +88,14 @@ function SearchPage() {
       if (!from || !to) {
         setState({
           kind: "error",
+          searchKey:key,
           message: "Choose pickup and destination again from the location suggestions.",
         });
         return;
       }
       const built = buildLiveRequest(searchParams, from, to);
       if (built.kind !== "ok") {
-        setState({ kind: "error", message: built.message });
+        setState({ kind: "error", message: built.message, searchKey:key });
         return;
       }
       // Only reuse the timezone for the exact successfully validated pickup.
@@ -122,7 +124,7 @@ function SearchPage() {
       ),comparisonPromise]);
       const response=mergeGlobalComparison(legacy,comparison);
       if (active && request === generation.current) {
-        setState({ kind: "ok", response });
+        setState({ kind: "ok", response, searchKey:key });
         if (measured) {
           const gt=response.startingPrices;
           const failed = response.results.filter(r => r.status === "error" || r.status === "timeout").length+Number(gt?.status==="error"||gt?.status==="timeout"||gt?.status==="rate_limited");
@@ -137,6 +139,7 @@ function SearchPage() {
       if (active && request === generation.current) {
         setState({
           kind: "error",
+          searchKey:key,
           message: "Unable to complete your search. Try again.",
         });
         if (measured) trackTransferEvent({ name: "transfer_search_error", data: {
@@ -150,6 +153,13 @@ function SearchPage() {
     // Only a committed route/party/date/currency search re-fetches. Filters stay local.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, availability.enabled, providerKey, availability.globalLocationQuotes]);
+  useEffect(()=>{
+    if(dirty||(state.kind!=="ok"&&state.kind!=="error")||state.searchKey!==key)return;
+    const target=document.getElementById(state.kind==="ok"?"live-results-top":"live-search-error");
+    if(!target||!consumeResultsScroll(params.r))return;
+    target.querySelector("h1")?.focus({preventScroll:true});
+    target.scrollIntoView?.({block:"start",behavior:window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches?"instant":"smooth"});
+  },[state,dirty,key,params.r]);
   const filters = parseLiveFilters(params);
   const filterKey = JSON.stringify(filters);
   const vm = useMemo(
@@ -191,6 +201,7 @@ function SearchPage() {
             selected={selected}
             onEditing={() => {
               generation.current++;
+              cancelResultsScroll(params.r);
               setDirty(true);
             }}
           />
@@ -211,8 +222,8 @@ function SearchPage() {
             ))}
           </div>
         ) : state.kind === "error" ? (
-          <div role="alert" className="rounded-xl border bg-card p-6">
-            <h1 className="font-display text-xl font-bold">Search unavailable</h1>
+          <div id="live-search-error" role="alert" className="scroll-mt-24 rounded-xl border bg-card p-6">
+            <h1 tabIndex={-1} className="font-display text-xl font-bold">Search unavailable</h1>
             <p className="mt-2 text-sm text-muted-foreground">{state.message}</p>
             {(!privateRoute||committed?.r===params.r)&&!isGlobalSelectionId(params.from)&&!isGlobalSelectionId(params.to)&&<button
               type="button"
