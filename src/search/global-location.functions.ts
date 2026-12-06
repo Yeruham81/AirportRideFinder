@@ -3,6 +3,8 @@ import { getRequest, getRequestHeader, setResponseHeader } from "@tanstack/react
 import { z } from "zod";
 import { globalLocationPreviewEnabled, globalLocationQuotesEnabled } from "./global-location-policy.server";
 import { consumeManagedGeocodeLookupBudget } from "./managed-budget-bridge.server";
+import { lookupManagedCoordinateTimeZone } from "@/providers/geoapify/client.server";
+import { quoteReferencePrecision } from "@/domain/global-location";
 import { getAirportCatalog } from "./airport-catalog.server";
 import { resolveGlobalRecord, searchGeoapify } from "./global-record.server";
 import type { GlobalLocation, GlobalLocationResult } from "@/domain/global-location";
@@ -51,4 +53,24 @@ export const resolveGlobalLocation = createServerFn({ method: "POST" })
   > => {
     if (guard() || !globalLocationQuotesEnabled()) return { kind: "error" };
     return resolveGlobalRecord(data);
+  });
+
+
+// Resolve the selected record on the server, never accept client coordinates
+// or an arbitrary user-specified timezone. This is a location lookup, not a
+// supplier quote. Called only when the selected pickup has no verified zone.
+export const resolveGlobalPickupTimeZone=createServerFn({method:"POST"})
+  .validator((input:unknown)=>z.object({
+    id:z.string().max(524).regex(/^(?:ourairports\|[1-9]\d{0,15}|geoapify\|[^\u0000-\u001f\u007f]{1,512})$/),
+    query,countryBias:bias,mode:z.enum(["autocomplete","forward"]),
+  }).strict().parse(input))
+  .handler(async({data}):Promise<{kind:"ok";zone:string}|{kind:"error"}>=>{
+    if(guard()||!globalLocationQuotesEnabled())return {kind:"error"};
+    try{
+      const selected=await resolveGlobalRecord(data);
+      if(selected.kind==="error"||(selected.kind==="geoapify"&&!quoteReferencePrecision(selected.place)))return {kind:"error"};
+      if(selected.kind==="geoapify"&&selected.place.timeZone)return {kind:"ok",zone:selected.place.timeZone};
+      const zone=await lookupManagedCoordinateTimeZone(selected.place.coords);
+      return zone.kind==="ok"?zone:{kind:"error"};
+    }catch{return {kind:"error"};}
   });

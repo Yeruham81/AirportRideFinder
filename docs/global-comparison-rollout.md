@@ -57,3 +57,14 @@ partial failure. Prefer independently resolved airport and geo results; preserve
 legacy locations as labeled limited-provider fallback. No actual supplier API
 calls or affiliate bookings in CI. Live manual acceptance and partner terms
 remain a release prerequisite. No flags changed by this PR.
+
+## Public pickup timezone hotfix
+No manual timezone selector. Use existing validated location timezone, or a
+server-only location lookup for a selected global record without one. The
+endpoint re-resolves identity and uses exact coordinates, canonical origin,
+existing geocode quotas, no-store, and no supplier quote calls. Stale replies
+are ignored after selection changes or swaps. Unavailable timezone blocks
+submission with explicit retry; an unknown legacy-only pickup must be replaced
+with a supported independent location. The comparison service revalidates the
+zone on the server (including geo records without a zone). Local clock time is
+preserved. Existing feature flags and private diagnostics are unchanged.
