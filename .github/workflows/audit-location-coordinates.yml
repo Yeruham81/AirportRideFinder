@@ -1,0 +1,21 @@
+name: Location coordinate capability audit
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+jobs:
+  coordinate-audit:
+    if: github.head_ref == 'integration/location-coordinate-audit' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Fixed read-only location probes (no prices or bookings)
+        env:
+          TRANSFERISE_PRODUCTION_API_KEY: ${{ secrets.TRANSFERISE_PRODUCTION_API_KEY }}
+        run: node scripts/audit-location-coordinates.mjs
