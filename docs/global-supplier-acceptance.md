@@ -128,3 +128,29 @@ nonarray travelling, nested travelling under LocationInfo, and multiple
 top-level travelling arrays. Preserve original row positions and link
 validation. The fixture is synthetic and mirrors only observed structure;
 24 raw rows does not establish eligible quote count or attribution.
+
+## Location-only GEO response
+Live diagnostic returned three LocationInfo-only groups with no travelling
+arrays or additional group fields. Treat this specific nonempty status-ok
+shape as no quotes returned, not a provider failure or a guarantee of
+unavailable inventory. Keep missing/empty wrappers, unknown extra fields
+without a travelling array, malformed groups and ambiguous arrays rejected.
+Do not retry automatically, fabricate offers or widen the route. The
+private preview explicitly says no vehicle quotes were returned.
+Documentation: https://support.travelpayouts.com/hc/en-us/articles/360016804119-intui-travel-API
+
+## Paris multiple travelling arrays
+Observed live shape had 4, 4 and 48 rows across three priced groups. The
+actual station identifiers and areas were not exposed. Resolve the chosen
+airport IATA independently from the server catalogue. For a multi-array
+GEO reply select only when one priced group explicitly has StationType AIR
+and an exact StationCode match, and every other priced group explicitly
+identifies a different airport or non-air station. Multiple matching or
+unknown stations remain ambiguous; no count/price/centroid heuristics or
+merging. The same selected body feeds normalization and booking candidates.
+Private diagnostics include only station type, airport match classification,
+rounded area-center distance (not evidence of zone membership), and on
+success the selected group ordinal and raw count. Exact destination and
+commission remain unverified. Tests use synthetic CDG/ORY/BVA fixtures,
+not actual live group assignments. Live Paris retest required.
+Source: https://support.travelpayouts.com/hc/en-us/articles/360016804119-intui-travel-API

@@ -140,6 +140,7 @@ describe("Intui offer normalization — pure and conservative", () => {
 
   it("distinguishes genuinely empty success from malformed and nonempty unverified responses", () => {
     expect(normalizeIntuiOffers(body([]), query, context).status).toBe("no_offers");
+    expect(normalizeIntuiOffers({status:"ok",response:{a:{LocationInfo:{ResortId:1}},b:{LocationInfo:{ResortId:2}},c:{LocationInfo:{ResortId:3}}}},query,context)).toEqual({status:"no_offers",offers:[],omittedCount:0});
     expect(normalizeIntuiOffers({ status: "ok", response: {} }, query, context).status).toBe("malformed_response");
     expect(normalizeIntuiOffers(body([withInfo({ vehicle_type: "shuttle" })]), query, context).status).toBe("no_verified_offers");
   });
