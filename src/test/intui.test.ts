@@ -5,7 +5,7 @@ import { getAdapters } from "@/providers/registry";
 import { createIntuiAdapter } from "@/providers/intui/adapter.server";
 import { fetchIntuiGetAvailCar, INTUI_GET_AVAIL_CAR_URL } from "@/providers/intui/client.server";
 import { buildIntuiGeoRequest,buildIntuiIgWireRequest } from "@/providers/intui/request";
-import { parseIntuiResponse, summarizeIntuiResponseShape, selectIntuiAirportGroup } from "@/providers/intui/response";
+import { parseIntuiResponse, summarizeIntuiResponseShape, selectIntuiAirportGroup, inspectIntuiComparisonEnvelope } from "@/providers/intui/response";
 
 const pickup = LOCATIONS.find((l) => l.id === "lhr")!;
 const dropoff = LOCATIONS.find((l) => l.id === "central-london")!;
@@ -340,6 +340,23 @@ describe("Intui server transport (all calls mocked)", () => {
     expect(invalid).toEqual({status:"wrong_params"});
     expect(unused).not.toHaveBeenCalled();
     expect((await fetchIntuiGetAvailCar(query,{env:liveEnv,fetchImpl:mockJson(200,{status:"ok",LocationInfo:{travelling:[]}})})).status).toBe("no_offers");
+  });
+  it("strict comparison rejects even disambiguatable multi-array responses before link conversion",async()=>{
+    const row={info:{productid:"strict",vehicle_type:"private",perperson:false,maxpax:4,luggage:3,vehicle_class:"Standard",type_vehicle:"Sedan",IntuiUrlOrderSingle:"https://en.intui.travel/transfer/strict/"},pricing:{allprice:{USD:45}}};
+    const route={LocationInfo:{StationType:"AIR",StationCode:"LHR"},travelling:[row]};
+    const fixture={status:"ok",response:{a:route,b:{...route,LocationInfo:{StationType:"AIR",StationCode:"CDG"}}}};
+    const observer=vi.fn();
+    const options={env:liveEnv,strictComparison:true,expectedAirportIata:"LHR",normalization:{searchRef:"strict",retrievedAt:"2026-12-06T00:00:00Z",passengers:2,luggage:2},onBookingCandidates:observer};
+    expect(await fetchIntuiGetAvailCar(query,{...options,fetchImpl:mockJson(200,fixture)})).toEqual({status:"malformed_response",reason:"ambiguous_travelling_groups"});
+    expect(observer).not.toHaveBeenCalled();
+    const single={status:"ok",response:{metadata:{LocationInfo:{},extra:true},route}};
+    expect(await fetchIntuiGetAvailCar(query,{...options,fetchImpl:mockJson(200,single)})).toMatchObject({status:"ok",offers:[{providerOfferId:"strict"}]});
+    expect(observer).toHaveBeenCalledTimes(1);
+    const zero={status:"ok",response:{a:{LocationInfo:{}},b:{LocationInfo:{}}}};
+    expect(await fetchIntuiGetAvailCar(query,{...options,fetchImpl:mockJson(200,zero)})).toMatchObject({status:"no_offers"});
+    expect(observer).toHaveBeenCalledTimes(1);
+    expect(inspectIntuiComparisonEnvelope({status:"ok",response:{route:{...route,LocationInfo:{StationType:"AIR",StationCode:"CDG"}}}},"LHR")).toEqual({kind:"error",reason:"airport_identity_unverified"});
+    expect(inspectIntuiComparisonEnvelope({status:"ok",LocationInfo:{travelling:[row]}},"LHR")).toEqual({kind:"error",reason:"invalid_response_root"});
   });
   it("does not register Intui in the four-provider demonstration", async () => {
     expect(getAdapters()).toHaveLength(4);

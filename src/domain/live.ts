@@ -72,4 +72,5 @@ export interface LiveSearchAvailability {
   globalLocationPreview?: boolean;
   globalLocationQuotes?: boolean;
   getTransferStartingPrices?: boolean;
+  intuiComparison?: boolean;
 }
