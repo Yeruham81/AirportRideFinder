@@ -4,7 +4,7 @@ import type { TransferSearchRequest } from "@/domain/types";
 import { getAdapters } from "@/providers/registry";
 import { createIntuiAdapter } from "@/providers/intui/adapter.server";
 import { fetchIntuiGetAvailCar, INTUI_GET_AVAIL_CAR_URL } from "@/providers/intui/client.server";
-import { buildIntuiGeoRequest } from "@/providers/intui/request";
+import { buildIntuiGeoRequest,buildIntuiIgWireRequest } from "@/providers/intui/request";
 import { parseIntuiResponse, summarizeIntuiResponseShape, selectIntuiAirportGroup } from "@/providers/intui/response";
 
 const pickup = LOCATIONS.find((l) => l.id === "lhr")!;
@@ -34,6 +34,13 @@ describe("Intui GEO request (pure, never makes network calls)", () => {
       currency: "USD", lang: "en", multiprice: false,
     });
     expect(JSON.stringify(query)).not.toMatch(/apikey|api_key|token|secret/i);
+  });
+  it("builds IG with the airport code and destination coordinates only",()=>{
+    expect(buildIntuiIgWireRequest(query,"LHR")).toEqual({coordinatesType:"IG",iata:"LHR",
+      gpsLatR:query.gpsLatEnd,gpsLngR:query.gpsLngEnd,bookingType:2,adults:2,
+      arrivalDateTime:query.arrivalDateTime,currency:"USD",lang:"en",multiprice:false});
+    expect(buildIntuiIgWireRequest(query,undefined)).toBeNull();
+    expect(buildIntuiIgWireRequest(query,"London")).toBeNull();
   });
   it("rejects invalid pickup times, locations, and unsupported currencies", () => {
     expect(() => buildIntuiGeoRequest({ ...transfer, localTime: "10:07" }, pickup, dropoff)).toThrow("invalid_pickup_datetime");
@@ -307,6 +314,32 @@ describe("Intui server transport (all calls mocked)", () => {
     expect(JSON.stringify(result)).not.toContain("https://");
     const unknown=await fetchIntuiGetAvailCar(query,{env:liveEnv,fetchImpl:mockJson(200,fixture),expectedAirportIata:"LHR",includeResponseShape:true});
     expect(unknown).toMatchObject({status:"malformed_response",reason:"ambiguous_travelling_groups",responseShape:{groups:[{airportMatch:"different_airport"},{airportMatch:"different_airport"}]}});
+  });
+  it("runs one explicit IG request, validates airport identity, and keeps GEO unchanged",async()=>{
+    const row={info:{productid:"test-ig",vehicle_type:"private",perperson:false,maxpax:4,luggage:3,vehicle_class:"Standard",type_vehicle:"Sedan",IntuiUrlOrderSingle:"https://en.intui.travel/transfer/test-ig/"},pricing:{allprice:{USD:45}}};
+    const fixture={status:"ok",response:{route:{LocationInfo:{StationType:"AIR",StationCode:"LHR"},travelling:[row]}}};
+    const fetchImpl=mockJson(200,fixture);
+    const observer=vi.fn();
+    const options={env:liveEnv,fetchImpl,requestMode:"IG" as const,expectedAirportIata:"LHR",normalization:{searchRef:"ig",retrievedAt:"2026-12-06T00:00:00Z",passengers:2,luggage:2},onBookingCandidates:observer};
+    const result=await fetchIntuiGetAvailCar(query,options);
+    expect(result).toMatchObject({status:"ok",offers:[{providerOfferId:"test-ig",price:{quotedPrice:{minor:4500}}}]});
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    const [url,init]=fetchImpl.mock.calls[0] as unknown as [string,RequestInit];
+    expect(url).toBe(INTUI_GET_AVAIL_CAR_URL);
+    expect(JSON.parse(String(init.body))).toEqual({...buildIntuiIgWireRequest(query,"LHR"),apikey:liveEnv.INTUI_API_KEY});
+    expect(observer.mock.calls[0]?.[0]).toMatchObject([{orderUrl:"https://en.intui.travel/transfer/test-ig/"}]);
+    expect(JSON.stringify(result)).not.toContain("https://");
+    for(const location of [{StationType:"AIR",StationCode:"CDG"},{StationType:"AIR"},{}]){
+      const wrong={status:"ok",response:{route:{LocationInfo:location,travelling:[row]}}};
+      expect(await fetchIntuiGetAvailCar(query,{...options,fetchImpl:mockJson(200,wrong)})).toMatchObject({status:"malformed_response",reason:"airport_identity_unverified"});
+    }
+    const ambiguous={status:"ok",response:{...fixture.response,another:fixture.response.route}};
+    expect(await fetchIntuiGetAvailCar(query,{...options,fetchImpl:mockJson(200,ambiguous)})).toMatchObject({status:"malformed_response",reason:"ambiguous_travelling_groups"});
+    const unused=vi.fn();
+    const invalid=await fetchIntuiGetAvailCar(query,{env:liveEnv,requestMode:"IG",fetchImpl:unused});
+    expect(invalid).toEqual({status:"wrong_params"});
+    expect(unused).not.toHaveBeenCalled();
+    expect((await fetchIntuiGetAvailCar(query,{env:liveEnv,fetchImpl:mockJson(200,{status:"ok",LocationInfo:{travelling:[]}})})).status).toBe("no_offers");
   });
   it("does not register Intui in the four-provider demonstration", async () => {
     expect(getAdapters()).toHaveLength(4);

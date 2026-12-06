@@ -9,8 +9,8 @@
  * The documentation labels the search method GET but the concrete PHP example
  * sends JSON via POST with "apikey" in the body; this client follows that example.
  */
-import { parseIntuiResponse, inspectIntuiEnvelope, summarizeIntuiResponseShape, selectIntuiAirportGroup, type IntuiAirportGroupSelection, type IntuiResponseShape, type IntuiEnvelopeFailure, type IntuiParseResult } from "./response";
-import type { IntuiGeoRequest } from "./request";
+import { parseIntuiResponse, inspectIntuiEnvelope, summarizeIntuiResponseShape, selectIntuiAirportGroup, hasVerifiedIntuiAirportGroup, type IntuiAirportGroupSelection, type IntuiResponseShape, type IntuiEnvelopeFailure, type IntuiParseResult } from "./response";
+import {buildIntuiIgWireRequest,type IntuiGeoRequest} from "./request";
 import { normalizeIntuiOffers, type IntuiNormalizationContext } from "./normalize";
 import { extractIntuiBookingCandidates, emptyBookingLinkDiagnostics, type BookingLinkDiagnostics, type IntuiBookingCandidate } from "./booking-candidates.server";
 import type { NormalizedTransferOffer } from "@/domain/types";
@@ -47,6 +47,7 @@ export async function fetchIntuiGetAvailCar(
     includeResponseShape?: boolean;
     /** Independently resolved server-side IATA; not user-supplied response metadata. */
     expectedAirportIata?:string;
+    requestMode?:"GEO"|"IG";
     onBookingCandidates?: (candidates: IntuiBookingCandidate[], diagnostics: BookingLinkDiagnostics) => void;
   } = {},
 ): Promise<IntuiTransportResult> {
@@ -64,6 +65,9 @@ export async function fetchIntuiGetAvailCar(
     [request.gpsLngR, request.gpsLngEnd].some((n) => !Number.isFinite(n) || Math.abs(n) > 180)
   ) return { status: "wrong_params" };
 
+  const wire=options.requestMode==="IG"?buildIntuiIgWireRequest(request,options.expectedAirportIata):request;
+  if(!wire)return {status:"wrong_params"};
+
   const controller = new AbortController();
   const onAbort = () => controller.abort();
   if (options.signal?.aborted) return { status: "timeout" };
@@ -74,7 +78,7 @@ export async function fetchIntuiGetAvailCar(
     const response = await (options.fetchImpl ?? fetch)(INTUI_GET_AVAIL_CAR_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ ...request, apikey: apiKey }),
+      body: JSON.stringify({ ...wire, apikey: apiKey }),
       // Cloudflare Workers rejects redirect:"error" before any network request.
       // "manual" is supported and never forwards the API key to a new host.
       redirect: "manual",
@@ -131,6 +135,9 @@ export async function fetchIntuiGetAvailCar(
       const root=body!==null&&typeof body==="object"&&!Array.isArray(body)?body as Record<string,unknown>:null;
       const envelope=inspectIntuiEnvelope(body);
       return {status:"malformed_response",reason:!root?"invalid_response_root":root["status"]!=="ok"?"unexpected_provider_status":envelope.kind==="error"?envelope.reason:"invalid_response_root",...(options.includeResponseShape?{responseShape:summarizeIntuiResponseShape(body,options.expectedAirportIata,request)}:{})};
+    }
+    if(options.requestMode==="IG"&&parsed.status==="unverified_price_contract"&&!hasVerifiedIntuiAirportGroup(body,options.expectedAirportIata)){
+      return {status:"malformed_response",reason:"airport_identity_unverified",...(options.includeResponseShape?{responseShape:summarizeIntuiResponseShape(body,options.expectedAirportIata,request)}:{})};
     }
     if (options.normalization && parsed.status === "unverified_price_contract") {
       const normalized = normalizeIntuiOffers(body, request, options.normalization);

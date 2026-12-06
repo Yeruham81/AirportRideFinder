@@ -49,3 +49,15 @@ export function buildIntuiGeoRequest(
     currency, lang: "en", multiprice: false,
   };
 }
+
+/** Experimental private IG wire mapping. Keep the validated GEO route as the
+ * internal request/normalization context. The airport IATA must be resolved
+ * independently on the server, never inferred from the returned rows.
+ */
+export function buildIntuiIgWireRequest(route:IntuiGeoRequest,airportIata:string|undefined){
+  if(!airportIata||! /^[A-Z]{3}$/.test(airportIata))return null;
+  return {coordinatesType:"IG" as const,iata:airportIata,
+    gpsLatR:route.gpsLatEnd,gpsLngR:route.gpsLngEnd,bookingType:2 as const,
+    adults:route.adults,arrivalDateTime:route.arrivalDateTime,currency:route.currency,
+    lang:route.lang,multiprice:route.multiprice};
+}

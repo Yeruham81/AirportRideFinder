@@ -154,3 +154,19 @@ success the selected group ordinal and raw count. Exact destination and
 commission remain unverified. Tests use synthetic CDG/ORY/BVA fixtures,
 not actual live group assignments. Live Paris retest required.
 Source: https://support.travelpayouts.com/hc/en-us/articles/360016804119-intui-travel-API
+
+## Paris follow-up: explicit IG experiment
+GEO response has two groups matching CDG (4 rows each, area center 1.1 km
+from selected destination) and a third group with unknown station identity
+(48 rows, rounded center distance 0 km). None is uniquely verified by the
+existing multi-group rule; do not select the nearest or largest group.
+Geneva location-only response now correctly shows no returned quotes.
+Add an explicit private IG test alongside GEO. Official documentation
+specifies IATA plus destination coordinates in gpsLatR/gpsLngR for IG;
+bookingType 2 indicates outbound from the hub, and arrivalDateTime is
+flight arrival time, not necessarily car pickup. Derive IATA from resolved
+catalogue airport, preserve internal validated GEO route, send one request
+per authorized button press. Never auto retry or switch public mode. Require
+the selected priced response group to explicitly match the airport for IG;
+multiple same-airport groups remain ambiguous. No live result yet.
+Source: https://support.travelpayouts.com/hc/en-us/articles/360016804119-intui-travel-API

@@ -155,7 +155,7 @@ const count=z.number().int().min(0).max(16);
 export const searchGlobalIntuiDiagnostic=createServerFn({method:"POST"})
   .validator((input:unknown)=>z.object({
     from:globalIdentity,to:globalIdentity,date:z.string().max(32),time:z.string().max(32),
-    adults:count,children:count,infants:count,childSeats:count,boosters:count,luggage:count,skiBags:count,currency:z.enum(["EUR","GBP","USD"]),
+    adults:count,children:count,infants:count,childSeats:count,boosters:count,luggage:count,skiBags:count,currency:z.enum(["EUR","GBP","USD"]),requestMode:z.enum(["GEO","IG"]).optional(),
   }).strict().parse(input))
   .handler(async({data})=>{
     preventCaching();

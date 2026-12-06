@@ -20,7 +20,7 @@ const text = (v: unknown): string | null =>
  * { status:"ok", response: { "<route-key>": { LocationInfo, travelling:[...] } } }.
  * Never use the dynamic key as a booking link or as an external identifier.
  */
-export type IntuiEnvelopeFailure = "invalid_response_root"|"invalid_response_group"|"missing_travelling"|"ambiguous_travelling_groups"|"unexpected_provider_status";
+export type IntuiEnvelopeFailure = "invalid_response_root"|"invalid_response_group"|"missing_travelling"|"ambiguous_travelling_groups"|"unexpected_provider_status"|"airport_identity_unverified";
 type IntuiEnvelope = {kind:"ok";rows:unknown[]}|{kind:"error";reason:IntuiEnvelopeFailure};
 export function inspectIntuiEnvelope(body:unknown):IntuiEnvelope {
   const root=record(body);
@@ -95,6 +95,14 @@ export function selectIntuiAirportGroup(body:unknown,expectedAirportIata:string|
   const selected=matching[0]!;
   return {body:{...root,response:Object.fromEntries([[selected.key,selected.group]])},
     selection:{selectedGroup:selected.index+1,totalGroups:groups.length,rawRowCount:selected.rows.length}};
+}
+/** IG explicitly names a transport hub. Require the one accepted priced
+ * group to identify that same airport before emitting any offers. */
+export function hasVerifiedIntuiAirportGroup(body:unknown,expectedAirportIata:string|undefined):boolean {
+  const wrapper=record(record(body)?.["response"]);
+  if(!wrapper)return false;
+  const priced=Object.values(wrapper).map(record).filter(g=>Array.isArray(g?.["travelling"]));
+  return priced.length===1&&airportMatch(record(priced[0]?.["LocationInfo"]),expectedAirportIata)==="match";
 }
 function centerDistanceKm(location:Record<string,unknown>|null,query:IntuiGeoRequest|undefined):number|null {
   if(!query||!location)return null;

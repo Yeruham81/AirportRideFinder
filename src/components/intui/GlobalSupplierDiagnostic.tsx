@@ -32,6 +32,7 @@ export function GlobalSupplierDiagnostic(){
   const [luggage,setLuggage]=useState(2);
   const [currency,setCurrency]=useState<"EUR"|"USD">("EUR");
   const [intui,setIntui]=useState<IntuiResult|null>(null);
+  const [intuiMode,setIntuiMode]=useState<"GEO"|"IG">("GEO");
   const [gt,setGT]=useState<GTResult|null>(null);
   const [clock,setClock]=useState(Date.now());
   const generation=useRef(0);
@@ -55,14 +56,14 @@ export function GlobalSupplierDiagnostic(){
     try{await lockIntuiPreview();setStatus(await getManagedGlobalDiagnosticStatus());}
     catch{setStatus(null);}finally{setBusy(false);}
   }
-  async function run(provider:"intui"|"gettransfer"){
+  async function run(provider:"intui"|"gettransfer",requestMode:"GEO"|"IG"="GEO"){
     if(busy||!from||!to||from.id===to.id||!date||!time||status?.kind!=="authenticated")return;
     const id=++generation.current;setBusy(true);setMessage("");
-    if(provider==="intui")setIntui(null);else setGT(null);
+    if(provider==="intui"){setIntui(null);setIntuiMode(requestMode);}else setGT(null);
     const data={from:identity(from),to:identity(to),date,time,adults,children:0,infants:0,childSeats:0,boosters:0,luggage,skiBags:0,currency};
     try{
       if(provider==="intui"){
-        const r=await searchGlobalIntuiDiagnostic({data});if(id===generation.current)setIntui(r);
+        const r=await searchGlobalIntuiDiagnostic({data:{...data,requestMode}});if(id===generation.current)setIntui(r);
       }else{
         const r=await searchPrivateGetTransferStartingPrices({data});if(id===generation.current)setGT(r);
       }
@@ -95,13 +96,15 @@ export function GlobalSupplierDiagnostic(){
         </div>
         <p className="text-xs text-muted-foreground">Travelpayouts conversion: {status.links?"configured":"not configured"} · GetTransfer: {status.getTransfer?"configured":"not configured"}. Locations by <a href="https://www.geoapify.com/" className="underline">Geoapify</a>, <a href="https://www.openstreetmap.org/copyright" className="underline">OpenStreetMap contributors</a>, <a href="https://ourairports.com/data/" className="underline">OurAirports</a>.</p>
         <div className="flex flex-wrap gap-2">
-          <button type="button" disabled={busy||!from||!to||from.id===to.id||!date||!time} onClick={()=>void run("intui")} className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50">Test Intui.travel</button>
+          <button type="button" disabled={busy||!from||!to||from.id===to.id||!date||!time} onClick={()=>void run("intui")} className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50">Test Intui.travel (GEO)</button>
+          {from?.id.startsWith("ourairports|")&&<button type="button" disabled={busy||!to||from.id===to.id||!date||!time} onClick={()=>void run("intui","IG")} className="rounded-lg border px-4 py-2 text-sm font-semibold disabled:opacity-50">Test Intui.travel (IG)</button>}
           {status.getTransfer&&<button type="button" disabled={busy||!from||!to||from.id===to.id||!date||!time} onClick={()=>void run("gettransfer")} className="rounded-lg border px-4 py-2 text-sm font-semibold disabled:opacity-50">Test GetTransfer</button>}
         </div>
+        {from?.id.startsWith("ourairports|")&&<p className="text-xs text-muted-foreground">IG trial: uses the selected airport IATA and destination coordinates. Treat the entered local time as the flight arrival time for this trial.</p>}
       </fieldset>
       {busy&&<p role="status">Testing…</p>}
       {intui&&<div className="space-y-2 rounded-lg border p-3">
-        <h3 className="font-semibold">Intui.travel</h3>
+        <h3 className="font-semibold">Intui.travel · {intuiMode}</h3>
         {intui.kind==="ok"?<>
           <p>{intui.offers.length} normalized quotes · {intui.candidateCount} candidate links · {intui.convertedCount} converted URLs</p>
           {intui.airportGroupSelection&&<p className="text-xs text-muted-foreground">Matched airport group {intui.airportGroupSelection.selectedGroup}/{intui.airportGroupSelection.totalGroups} by IATA · {intui.airportGroupSelection.rawRowCount} raw rows. Exact drop-off address still requires confirmation.</p>}
