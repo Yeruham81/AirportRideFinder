@@ -1,4 +1,5 @@
 type Bridge = {
+  geocodeBudget?(now: number): boolean;
   publicBudget(client: string, action: "places" | "quote", now: number): boolean;
   previewBudget(action: "login" | "search" | "autocomplete", session: string | undefined, now: number): boolean;
 };
@@ -27,3 +28,8 @@ export function consumeManagedPreviewBudget(action: "login" | "search" | "autoco
   catch { return false; }
 }
 
+
+export function consumeManagedGeocodeBudget(now = Date.now()): boolean {
+  try { return bridge()?.geocodeBudget?.(now) === true; }
+  catch { return false; }
+}
