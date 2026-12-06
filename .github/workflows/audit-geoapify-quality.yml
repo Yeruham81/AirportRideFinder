@@ -1,0 +1,28 @@
+name: Geoapify global location quality
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, labeled]
+permissions:
+  contents: read
+jobs:
+  location-quality:
+    if: github.head_ref == 'integration/global-location-quality' && github.event.pull_request.head.repo.full_name == github.repository && (github.event.action != 'labeled' || github.event.label.name == 'run-geoapify-audit')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Test global autocomplete with a fixed public sample
+        env:
+          GEOAPIFY_API_KEY: ${{ secrets.GEOAPIFY_API_KEY }}
+        run: node scripts/audit-geoapify-quality.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: geoapify-quality-report
+          path: geoapify-quality/
