@@ -1,0 +1,36 @@
+name: Install reviewed airport snapshot (one-shot)
+on:
+  pull_request:
+    branches: [main]
+    types: [synchronize]
+permissions:
+  contents: read
+jobs:
+  install:
+    if: github.head_ref == 'integration/global-airport-catalog' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.number == 42
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Install exactly the reviewed immutable data on the development branch only
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          if test -f src/data/airport-catalog.json; then
+            echo "Snapshot already installed; no write."
+            exit 0
+          fi
+          curl --fail --silent --show-error --proto '=https' --max-time 60 --max-filesize 25000000 --output /tmp/airports.csv 'https://raw.githubusercontent.com/davidmegginson/ourairports-data/21987acd95a115b5eed0238bf2a7efc07dbfd767/airports.csv'
+          echo 'feee91e90bdaf42abd047b2b98f060ab39d647b822a3a0ac9d3af87856b6b5c1  /tmp/airports.csv' | sha256sum -c -
+          python3 scripts/build-airport-catalog.py /tmp/airports.csv src/data/airport-catalog.json
+          echo 'dfe8f43618c3ec9a74480bd4b24e7a736436d63569c61cbe247c8a7e7ce2bbcd  src/data/airport-catalog.json' | sha256sum -c -
+          git add -- src/data/airport-catalog.json
+          test "$(git diff --cached --name-only)" = "src/data/airport-catalog.json"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Install reviewed OurAirports snapshot (8925 airports)'
+          git push origin HEAD:refs/heads/integration/global-airport-catalog
