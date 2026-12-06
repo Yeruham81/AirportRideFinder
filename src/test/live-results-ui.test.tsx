@@ -59,12 +59,12 @@ describe("Public live results", () => {
     expect(screen.queryByText(/starting prices|Choose your vehicle|Enter trip details|From prices are filtered/i)).not.toBeInTheDocument();
     expect(screen.getByRole("link",{name:"Back to top"})).toHaveAttribute("href","#live-results-top");
     expect(screen.getByTestId("gettransfer-starting-price")).toHaveTextContent("From €15");
-    expect(screen.getByTestId("gettransfer-starting-price")).toHaveTextContent("Passenger capacity not confirmed");
-    expect(screen.getByTestId("gettransfer-starting-price")).toHaveTextContent("Luggage capacity not confirmed");
+    expect(screen.getByTestId("gettransfer-starting-price")).toHaveTextContent("Capacity not specified");
+    expect(screen.getByTestId("gettransfer-starting-price")).toHaveTextContent("Baggage not specified");
     expect(screen.getByRole("link",{name:"Book on GetTransfer"})).toHaveAttribute("href","https://gettransfer.tpk.lv/plVWB2Uz");
     expect(document.querySelector("#live-economy_sedan article")).toHaveAttribute("data-provider","gettransfer");
     expect(screen.getAllByTestId("live-offer")).toHaveLength(2);
-    fireEvent.click(screen.getByRole("button",{name:"Show 3 more economy car offers"}));
+    fireEvent.click(screen.getByRole("button",{name:"Show 3 more"}));
     expect(screen.getAllByTestId("live-offer")).toHaveLength(5);
     rerender(<LiveResults vm={buildLiveViewModel(r,parseLiveFilters({minpax:1}))} onChange={vi.fn()} onRefresh={vi.fn()}/>);
     expect(screen.queryByTestId("gettransfer-starting-price")).not.toBeInTheDocument();

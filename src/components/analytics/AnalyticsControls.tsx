@@ -27,11 +27,9 @@ export function AnalyticsControls() {
   }
   return (
     <>
-      <div className="pb-5 text-center text-xs text-muted-foreground">
-        <button type="button" className="underline underline-offset-2" onClick={() => setEditing(true)}>
-          Cookie settings
-        </button>
-      </div>
+      <button type="button" className="underline underline-offset-2" onClick={() => setEditing(true)}>
+        Cookie settings
+      </button>
       {(choice === null || editing) && (
         <section aria-label="Analytics privacy preferences"
           className="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-2xl rounded-xl border bg-card p-4 shadow-lg sm:p-5">

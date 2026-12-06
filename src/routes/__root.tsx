@@ -127,8 +127,7 @@ function RootComponent() {
         <main className="flex-1">
           <Outlet />
         </main>
-        <SiteFooter />
-        <AnalyticsControls />
+        <SiteFooter><AnalyticsControls /></SiteFooter>
       </div>
     </QueryClientProvider>
   );

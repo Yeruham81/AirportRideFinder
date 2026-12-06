@@ -12,7 +12,7 @@ const hotel: LiveLocation = { ...airport, id:"geoapify|hotel", name:"Example Hot
 type Result = {kind:"ok";places:LiveLocation[]};
 function Harness({early,search,fallback}:{early:(q:string)=>Promise<Result>;search:(q:string)=>Promise<Result>;fallback:(q:string)=>Promise<Result>}) {
   const [selected,setSelected] = useState<LiveLocation|null>(null);
-  return <TransferiseLocationAutocomplete<LiveLocation> label="Pickup" selected={selected} onSelected={setSelected} search={search} earlySearch={early} fallbackSearch={fallback} minCharacters={2} />;
+  return <TransferiseLocationAutocomplete<LiveLocation> label="Pickup" selected={selected} onSelected={setSelected} search={search} earlySearch={early} fallbackSearch={fallback} minCharacters={2} diagnostics={false} />;
 }
 beforeEach(()=>vi.useFakeTimers());
 afterEach(()=>{cleanup();vi.useRealTimers();});
@@ -26,7 +26,9 @@ describe("Global autocomplete preview",()=>{
     render(<Harness early={early} search={search} fallback={search}/>);
     const input=screen.getByRole("combobox");
     fireEvent.focus(input);fireEvent.change(input,{target:{value:"LHR"}});await tick();
-    expect(screen.getByRole("option",{name:/Heathrow Airport/})).toBeInTheDocument();
+    const option=screen.getByRole("option",{name:/Heathrow Airport/});
+    expect(option.textContent?.match(/Heathrow Airport/g)).toHaveLength(1);
+    expect(option.textContent?.match(/LHR/g)).toHaveLength(1);
     fireEvent.change(input,{target:{value:"Example Hotel"}});await tick();
     await act(async()=>{resolveOld({kind:"ok",places:[airport]});await Promise.resolve();});
     expect(screen.queryByRole("option",{name:/Heathrow Airport/})).not.toBeInTheDocument();
@@ -49,7 +51,7 @@ describe("Global autocomplete preview",()=>{
     const input=screen.getByRole("combobox");
     fireEvent.focus(input);fireEvent.change(input,{target:{value:"Example Hotel"}});await tick();
     expect(fallback).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button",{name:"Search full address or name"}));await tick();
+    fireEvent.click(screen.getByRole("button",{name:"More results"}));await tick();
     expect(fallback).toHaveBeenCalledWith("Example Hotel");
     expect(screen.getByRole("option",{name:/Example Hotel/})).toBeInTheDocument();
   });

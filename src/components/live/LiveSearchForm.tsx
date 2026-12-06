@@ -84,7 +84,7 @@ export function LiveSearchForm({
   const pickupFallback = useCallback((query: string) => searchGlobalSuggestions(query, availability.providers, to?.global?.countryCode, "forward"), [availability.providers, to?.global?.countryCode]);
   const destinationFallback = useCallback((query: string) => searchGlobalSuggestions(query, availability.providers, from?.global?.countryCode, "forward"), [availability.providers, from?.global?.countryCode]);
   const note = (place: LiveLocation) => place.global && !globalQuotes ? "Location preview — quotes not enabled" :
-    globalQuotes&&(availability.intuiComparison||availability.getTransferStartingPrices)&&!place.global?"Limited provider coverage":null;
+    null;
   const hasPreviewSelection = !globalQuotes && (!!from?.global || !!to?.global);
   function edit() {
     edited.current = true;
@@ -258,7 +258,7 @@ export function LiveSearchForm({
           open={children + infants + seats + boosters + skis > 0 || undefined}
         >
           <summary className="cursor-pointer text-sm font-semibold text-primary">
-            Children, child seats and ski bags
+            Additional travel details
           </summary>
           <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-5">
             {number("Children", children, setChildren)}
@@ -269,18 +269,13 @@ export function LiveSearchForm({
           </div>
         </details>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          {timeZone && (
-            <p className="text-xs text-muted-foreground">
-              Pickup times are local · {timeZone.replaceAll("_", " ")}
-            </p>
-          )}
           <button
             type="submit"
             disabled={!from || !to || !timeZone || from.id === to.id || busy || hasPreviewSelection}
             className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary px-6 text-sm font-bold text-primary-foreground disabled:opacity-50 sm:ml-auto sm:w-auto"
           >
             <Search className="size-4" aria-hidden />{" "}
-            {busy ? "Opening search…" : "Search transfers"}
+            {busy ? "Searching…" : "Search transfers"}
           </button>
         </div>
       </fieldset>
