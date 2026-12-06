@@ -18,6 +18,9 @@ describe("GetTransfer separate affiliate starting prices",()=>{
     ]);
     expect(startingPrices({...parsed,success:false},"EUR")).toEqual([]);
     expect(startingPrices(parsed,"USD")).toEqual([]);
+    expect(startingPrices({...parsed,requestedCurrency:null},"EUR")).toEqual([]);
+    const usd = parseRouteInfo({data:{success:true,prices:{business:{min:"US$20"}}}},"USD")!;
+    expect(startingPrices(usd,"USD").map(p=>p.price)).toEqual([{currency:"USD",minor:2000}]);
   });
   it("keeps both supplied project links constant and separate",()=>{
     expect(PARTNER_LINKS.gettransfer).toBe("https://gettransfer.tpk.lv/plVWB2Uz");

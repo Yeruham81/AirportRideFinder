@@ -26,7 +26,7 @@ const categoryMap: Record<string,{label:string;category:VehicleCategory}> = {
   luxury:{label:"Luxury",category:"executive"},
 };
 export function startingPrices(data: RouteInfoDiagnostics, currency:string): StartingPrice[] {
-  if (data.success !== true) return [];
+  if (data.success !== true || data.requestedCurrency !== currency) return [];
   return data.prices.flatMap(p => {
     if (!Object.hasOwn(categoryMap,p.type)) return [];
     const type = categoryMap[p.type]!;
