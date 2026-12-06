@@ -108,3 +108,12 @@ streams with the existing 1 MB cap and reports finite safe error reasons
 in the private diagnostic. No raw response, keys, IDs or URLs are returned.
 Official sample: https://docs.google.com/document/d/1N7qsea2vmqdzQonyZyJcv8zTbPkVCiLFII4-dWw_sNw/edit
 Verify BKK after deployment; no public activation or live provider calls.
+
+## Bangkok invalid_response_group follow-up
+PR #52 narrowed the live error to invalid_response_group. The exact wire
+shape is still unknown. Rather than relax route validation speculatively,
+private preview now reports a bounded structural summary (types, counts,
+known-field presence and numeric-index object indicator). No raw field
+names, values, locations, identifiers, credentials or URLs are exposed.
+Parsing behaviour and existing security gates are unchanged. Use the
+summary from the next explicit Bangkok search to choose a precise fix.

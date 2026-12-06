@@ -9,7 +9,7 @@
  * The documentation labels the search method GET but the concrete PHP example
  * sends JSON via POST with "apikey" in the body; this client follows that example.
  */
-import { parseIntuiResponse, inspectIntuiEnvelope, type IntuiEnvelopeFailure, type IntuiParseResult } from "./response";
+import { parseIntuiResponse, inspectIntuiEnvelope, summarizeIntuiResponseShape, type IntuiResponseShape, type IntuiEnvelopeFailure, type IntuiParseResult } from "./response";
 import type { IntuiGeoRequest } from "./request";
 import { normalizeIntuiOffers, type IntuiNormalizationContext } from "./normalize";
 import { extractIntuiBookingCandidates, emptyBookingLinkDiagnostics, type BookingLinkDiagnostics, type IntuiBookingCandidate } from "./booking-candidates.server";
@@ -25,7 +25,7 @@ type IntuiEnvironment = {
 
 export type IntuiTransportResult =
   | { status: "disabled" | "missing_secret" | "unauthorized" | "wrong_params" | "timeout" | "network_error" }
-  | {status:"malformed_response";reason?:IntuiEnvelopeFailure|"response_too_large"|"invalid_json"|"empty_response"}
+  | {status:"malformed_response";reason?:IntuiEnvelopeFailure|"response_too_large"|"invalid_json"|"empty_response";responseShape?:IntuiResponseShape}
   | { status: "rate_limited"; retryAfterSeconds: number | null }
   | { status: "http_error"; httpStatus: number }
   | { status: "no_offers" | "unverified_price_contract"; data: IntuiParseResult }
@@ -44,6 +44,7 @@ export async function fetchIntuiGetAvailCar(
     normalization?: IntuiNormalizationContext | undefined;
     signal?: AbortSignal | undefined;
     /** Internal server-only observer. Never include raw URLs in the legacy result. */
+    includeResponseShape?: boolean;
     onBookingCandidates?: (candidates: IntuiBookingCandidate[], diagnostics: BookingLinkDiagnostics) => void;
   } = {},
 ): Promise<IntuiTransportResult> {
@@ -125,7 +126,7 @@ export async function fetchIntuiGetAvailCar(
     if(parsed.status==="malformed_response"){
       const root=body!==null&&typeof body==="object"&&!Array.isArray(body)?body as Record<string,unknown>:null;
       const envelope=inspectIntuiEnvelope(body);
-      return {status:"malformed_response",reason:!root?"invalid_response_root":root["status"]!=="ok"?"unexpected_provider_status":envelope.kind==="error"?envelope.reason:"invalid_response_root"};
+      return {status:"malformed_response",reason:!root?"invalid_response_root":root["status"]!=="ok"?"unexpected_provider_status":envelope.kind==="error"?envelope.reason:"invalid_response_root",...(options.includeResponseShape?{responseShape:summarizeIntuiResponseShape(body)}:{})};
     }
     if (options.normalization && parsed.status === "unverified_price_contract") {
       const normalized = normalizeIntuiOffers(body, request, options.normalization);

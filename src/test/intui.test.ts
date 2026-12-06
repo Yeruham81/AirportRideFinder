@@ -5,7 +5,7 @@ import { getAdapters } from "@/providers/registry";
 import { createIntuiAdapter } from "@/providers/intui/adapter.server";
 import { fetchIntuiGetAvailCar, INTUI_GET_AVAIL_CAR_URL } from "@/providers/intui/client.server";
 import { buildIntuiGeoRequest } from "@/providers/intui/request";
-import { parseIntuiResponse } from "@/providers/intui/response";
+import { parseIntuiResponse, summarizeIntuiResponseShape } from "@/providers/intui/response";
 
 const pickup = LOCATIONS.find((l) => l.id === "lhr")!;
 const dropoff = LOCATIONS.find((l) => l.id === "central-london")!;
@@ -130,6 +130,16 @@ describe("Intui response parser (fail closed until price contract verified)", ()
     expect(parseIntuiResponse({status:"ok",response:{a:{LocationInfo:{},travelling:[]},b:{LocationInfo:{},travelling:[]}}},query).status).toBe("malformed_response");
     expect(parseIntuiResponse({status:"ok",response:{a:{LocationInfo:{},travelling:[]},b:{LocationInfo:{},unexpected:true}}},query).status).toBe("malformed_response");
   });
+  it("summarizes response group types without exposing raw field names or values",()=>{
+    const fixture={status:"ok",response:{"private-route-id":{LocationInfo:{name:"private-address"},travelling:{"0":{info:{secret:"private-value"}}},"private-extra":true},other:null}};
+    const shape=summarizeIntuiResponseShape(fixture);
+    expect(shape).toMatchObject({rootType:"object",responseType:"object",groupCount:2,groups:[
+      {type:"object",fieldCount:3,locationInfoType:"object",travellingType:"object",travellingCount:1,travellingIndexedObject:true,otherFieldCount:1},
+      {type:"null",travellingType:"missing"}
+    ]});
+    expect(JSON.stringify(shape)).not.toContain("private-");
+    expect(summarizeIntuiResponseShape({response:Object.fromEntries(Array.from({length:30},(_,i)=>[String(i),null]))}).groups).toHaveLength(20);
+  });
   it("rejects ambiguous response groups without selecting the wrong route", () => {
     const body = {
       status: "ok",
@@ -207,6 +217,14 @@ describe("Intui server transport (all calls mocked)", () => {
     expect(await check(JSON.stringify({status:"ok",response:{a:{travelling:[]},b:{travelling:[]}}}))).toEqual({status:"malformed_response",reason:"ambiguous_travelling_groups"});
     expect(await check(JSON.stringify({status:"ok",response:{a:{LocationInfo:{}}}}))).toEqual({status:"malformed_response",reason:"missing_travelling"});
     expect(await check(JSON.stringify({status:"secret-provider-message"}))).toEqual({status:"malformed_response",reason:"unexpected_provider_status"});
+  });
+  it("returns only sanitized shape details when explicitly requested by private diagnostic",async()=>{
+    const fixture={status:"ok",response:{secretRoute:{LocationInfo:{address:"private-address"},travelling:{"0":{}}}}};
+    const result=await fetchIntuiGetAvailCar(query,{env:liveEnv,fetchImpl:mockJson(200,fixture),includeResponseShape:true});
+    expect(result).toMatchObject({status:"malformed_response",reason:"invalid_response_group",responseShape:{groups:[{travellingType:"object",travellingIndexedObject:true}]}});
+    expect(JSON.stringify(result)).not.toContain("secretRoute");
+    expect(JSON.stringify(result)).not.toContain("private-address");
+    expect(await fetchIntuiGetAvailCar(query,{env:liveEnv,fetchImpl:mockJson(200,fixture)})).toEqual({status:"malformed_response",reason:"invalid_response_group"});
   });
   it("does not register Intui in the four-provider demonstration", async () => {
     expect(getAdapters()).toHaveLength(4);
