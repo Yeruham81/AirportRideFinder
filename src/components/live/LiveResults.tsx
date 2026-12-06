@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { trackTransferEvent } from "@/lib/analytics";
-import { ArrowUpRight, Briefcase, CarFront, SlidersHorizontal, UsersRound } from "lucide-react";
+import { ArrowUpRight, ArrowUp, Briefcase, SlidersHorizontal, UsersRound } from "lucide-react";
+import { COMPARISON_QUOTE_MAX_AGE_MS } from "@/domain/quote-lifetime";
+import { VehicleIcon, shortCategory, providerStyle, bookingClass } from "./VehicleIcon";
 import { GetTransferStartingPriceRow } from "./GetTransferStartingPrices";
 import type { LiveOffer } from "@/domain/live";
 import { livePassengerCount, liveProviderName } from "@/domain/live";
@@ -12,9 +14,9 @@ import type { LiveViewModel,FilterProviderId } from "@/search/live-view-model";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
 const providerLabel=(id:FilterProviderId)=>id==="gettransfer"?"GetTransfer":liveProviderName(id);
-function categoryCount(quotes:number,starting:number){return starting?quotes+" offers + "+starting+" starting "+(starting===1?"price":"prices"):String(quotes);}
+function categoryCount(quotes:number,starting:number){return quotes+starting;}
 const control = "mt-1 block h-10 w-full rounded-lg border border-input bg-white px-3 text-sm";
-function LiveBookingButton({ offer, onRefresh }: { offer: LiveOffer; onRefresh: () => void }) {
+function LiveBookingButton({ offer }: { offer: LiveOffer }) {
   const [url, setUrl] = useState<string | null>(null);
   const [expired, setExpired] = useState(Date.now() >= offer.expiresAt);
   useEffect(() => {
@@ -54,22 +56,15 @@ function LiveBookingButton({ offer, onRefresh }: { offer: LiveOffer; onRefresh: 
       clearTimeout(timer);
     };
   }, [offer]);
-  const cls =
-    "inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-primary px-4 text-sm font-bold text-primary-foreground";
-  if (expired)
-    return (
-      <button className={cls} type="button" onClick={onRefresh}>
-        Refresh price
-      </button>
-    );
-  if (!url) return <span className="text-xs text-muted-foreground">Checking provider link…</span>;
+  if (expired) return null;
+  if (!url) return null;
   return (
     <a
       href={url}
       target="_blank"
       rel="sponsored noopener noreferrer"
       referrerPolicy="no-referrer"
-      className={cls}
+      className={bookingClass}
       onClick={(event) => {
         if (Date.now() >= offer.expiresAt) {
           event.preventDefault();
@@ -83,26 +78,26 @@ function LiveBookingButton({ offer, onRefresh }: { offer: LiveOffer; onRefresh: 
         } });
       }}
     >
-      Continue to {liveProviderName(offer.providerId)}{" "}
+      Book on {liveProviderName(offer.providerId)}{" "}
       <ArrowUpRight className="size-4" aria-hidden />
     </a>
   );
 }
-function LiveOfferRow({ offer, onRefresh }: { offer: LiveOffer; onRefresh: () => void }) {
+function LiveOfferRow({ offer }: { offer: LiveOffer }) {
   return (
     <article
       data-testid="live-offer"
       data-provider={offer.providerId}
-      className="rounded-xl border bg-card p-4 shadow-card sm:p-5"
+      className={`rounded-xl border border-l-4 bg-card p-4 shadow-sm sm:p-5 ${providerStyle[offer.providerId].split(" ")[0]}`}
     >
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_auto] lg:items-center">
         <div className="flex min-w-0 items-center gap-3">
-          <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl bg-teal-soft text-teal">
-            <CarFront className="size-5" aria-hidden />
+          <span className="inline-flex size-12 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary">
+            <VehicleIcon category={offer.category} label={offer.vehicleLabel}/>
           </span>
           <div className="min-w-0">
             <h3 className="font-display font-bold">{offer.vehicleLabel}</h3>
-            <p className="mt-1 text-sm font-semibold text-primary">
+            <p className={`mt-1 inline-block rounded-md px-2 py-1 text-xs font-bold ${providerStyle[offer.providerId]}`}>
               {liveProviderName(offer.providerId)}
             </p>
           </div>
@@ -133,14 +128,7 @@ function LiveOfferRow({ offer, onRefresh }: { offer: LiveOffer; onRefresh: () =>
               {offer.price.currency} · per vehicle · one way
             </p>
           </div>
-          <div className="flex flex-col gap-1">
-            <LiveBookingButton offer={offer} onRefresh={onRefresh} />
-            <p className="text-center text-[11px] text-muted-foreground">
-              {offer.providerId==="intui"?"Confirm exact address, time and final price":offer.bookingScope === "route"
-                ? "Choose your vehicle on the provider’s site"
-                : "Book on the provider’s site"}
-            </p>
-          </div>
+          <LiveBookingButton offer={offer} />
         </div>
       </div>
     </article>
@@ -223,7 +211,7 @@ function LiveFilterPanel({
           />
         </label>
       </div>
-      <p className="-mt-2 text-xs text-muted-foreground">Prices in {vm.request.currency}{vm.startingTotal>0?" · From prices are filtered by displayed amount, not final price.":""}</p>
+      <p className="-mt-2 text-xs text-muted-foreground">Prices in {vm.request.currency}</p>
       {vm.priceError && (
         <p role="alert" className="text-xs text-destructive">
           Enter a valid price range with up to two decimal places.
@@ -255,7 +243,6 @@ function LiveFilterPanel({
           ))}
         </select>
       </label>
-      {vm.startingTotal>0&&<p className="text-xs text-muted-foreground">Capacity filters exclude unconfirmed starting prices.</p>}
       <button
         type="button"
         className="text-sm font-semibold text-primary underline"
@@ -276,15 +263,20 @@ function LiveFilterPanel({
   );
 }
 const sectionColor: Record<string, string> = {
-  economy_sedan: "from-emerald-50",
-  standard_sedan: "from-sky-50",
-  comfort_sedan: "from-cyan-50",
-  business_sedan: "from-indigo-50",
-  executive: "from-violet-50",
-  minivan: "from-amber-50",
-  minibus: "from-orange-50",
-  unclassified: "from-slate-50",
+ economy_sedan:"border-emerald-200 bg-emerald-50",
+ standard_sedan:"border-sky-200 bg-sky-50",
+ comfort_sedan:"border-cyan-200 bg-cyan-50",
+ business_sedan:"border-indigo-200 bg-indigo-50",
+ executive:"border-violet-200 bg-violet-50",
+ minivan:"border-amber-200 bg-amber-50",
+ minibus:"border-orange-200 bg-orange-50",
+ unclassified:"border-slate-200 bg-slate-50",
 };
+function CategoryNav({sections,label}:{sections:LiveViewModel["sections"];label:string}){
+ return <nav aria-label={label} className="flex flex-wrap gap-2">
+ {sections.map(s=><a key={s.category} href={`#live-${s.category}`} className="rounded-full border bg-card px-3 py-1.5 text-sm font-semibold text-primary hover:bg-accent">{shortCategory[s.category]}</a>)}
+ </nav>;
+}
 export function LiveResults({
   vm,
   onChange,
@@ -301,8 +293,13 @@ export function LiveResults({
     setExpanded(new Set());
   }, [filterKey, vm.request]);
   const r = vm.request;
+  const deadline=useMemo(()=>Math.min(Date.now()+COMPARISON_QUOTE_MAX_AGE_MS,...vm.results.flatMap(result=>result.offers.map(o=>o.expiresAt))),[vm.results,vm.startingPrices]);
+  const [,tick]=useState(0);
+  useEffect(()=>{const timer=setTimeout(()=>tick(n=>n+1),Math.max(0,deadline-Date.now()));return()=>clearTimeout(timer);},[deadline]);
+  const expired=Date.now()>=deadline;
+  const total=vm.count+vm.startingCount;
   return (
-    <section className="space-y-5" aria-label="Transfer search results">
+    <section id="live-results-top" className="scroll-mt-24 space-y-5" aria-label="Transfer search results">
       <div>
         <h1 className="font-display text-2xl font-extrabold">Airport transfer offers</h1>
         <p className="mt-2 text-sm text-muted-foreground">
@@ -312,31 +309,7 @@ export function LiveResults({
           suitcases{r.skiBags ? ` · ${r.skiBags} ski bags` : ""} · {r.currency}
         </p>
       </div>
-      <div className="flex flex-wrap gap-2" aria-label="Provider responses">
-        {vm.results.map((result) => (
-          <p key={result.providerId} className="rounded-full border bg-card px-3 py-1.5 text-xs">
-            <strong>{liveProviderName(result.providerId)}</strong> ·{" "}
-            {result.status === "ok"
-              ? `${result.offers.length} options`
-              : result.status === "no_offers"
-                ? "No offers for this journey"
-                : result.status === "unsupported"
-                  ? result.code === "extras" || result.code === "ski_unavailable"
-                    ? "Requested extras unavailable"
-                    : "These locations are not covered"
-                  : "Temporarily unavailable"}
-          </p>
-        ))}
-        {vm.startingTotal>0&&<p className="rounded-full border bg-card px-3 py-1.5 text-xs"><strong>GetTransfer</strong> · {vm.startingTotal} starting prices</p>}
-      </div>
-      {vm.startingTotal>0&&<p className="text-xs text-muted-foreground">GetTransfer From prices are indicative only; final price and passenger and luggage capacity must be confirmed on the provider’s site.</p>}
-      {vm.results.some(result=>result.providerId==="intui"&&result.offers.length>0)&&<p className="text-xs text-muted-foreground">Intui prices are vehicle quotes; confirm the exact address, pickup or flight arrival time, and any additional charges on Intui.travel.</p>}
-      {vm.partial && (
-        <p role="status" className="text-sm text-muted-foreground">
-          Some providers could not respond. Available offers are shown below.
-        </p>
-      )}
-      <div className="grid gap-6 lg:grid-cols-[230px_minmax(0,1fr)]">
+      {expired ? <div role="status" className="rounded-xl border bg-card p-5"><p>These offers have expired.</p><button type="button" className="mt-3 rounded-lg bg-primary px-4 py-2 font-semibold text-primary-foreground" onClick={onRefresh}>Update offers</button></div> : <div className="grid gap-6 lg:grid-cols-[230px_minmax(0,1fr)]">
         <aside className="hidden lg:block">
           <div className="sticky top-24 rounded-xl border bg-card p-4">
             <h2 className="mb-4 font-display font-bold">Filter offers</h2>
@@ -346,9 +319,8 @@ export function LiveResults({
         <div className="min-w-0 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-display text-lg font-bold">
-              {vm.count} {vm.count === 1 ? "offer" : "offers"}
+              {total} {total === 1 ? "offer" : "offers"}
             </h2>
-            {vm.startingCount>0&&<p className="text-sm text-muted-foreground">{vm.startingCount} starting {vm.startingCount===1?"price":"prices"}</p>}
             <div className="flex gap-2">
               <Sheet open={filtersOpen} onOpenChange={setFiltersOpen}>
                 <SheetTrigger asChild>
@@ -406,35 +378,23 @@ export function LiveResults({
               )}
             </div>
           )}
-          {vm.sections.length > 1 && (
-            <nav aria-label="Vehicle categories" className="flex flex-wrap gap-2">
-              {vm.sections.map((s) => (
-                <a
-                  key={s.category}
-                  href={`#live-${s.category}`}
-                  className="rounded-full border bg-card px-3 py-1.5 text-xs font-semibold text-primary"
-                >
-                  {s.label} ({categoryCount(s.offers.length,s.startingCount)})
-                </a>
-              ))}
-            </nav>
-          )}
+          {vm.sections.length > 1 && <CategoryNav sections={vm.sections} label="Vehicle categories"/>}
           {vm.sections.map((section) => (
             <section
               key={section.category}
               id={`live-${section.category}`}
-              className="scroll-mt-24 space-y-3"
+              className={`scroll-mt-24 overflow-hidden rounded-2xl border ${sectionColor[section.category]} p-3 sm:p-4 space-y-3`}
             >
               <h3
-                className={`rounded-lg border bg-gradient-to-r ${sectionColor[section.category]} to-white px-4 py-3 font-display font-bold`}
+                className="flex items-center gap-3 px-1 py-2 font-display text-lg font-extrabold"
               >
-                {section.label}{" "}
+                <VehicleIcon category={section.category}/> {section.label}{" "}
                 <span className="ml-1 text-sm font-normal text-muted-foreground">
                   ({categoryCount(section.offers.length,section.startingCount)})
                 </span>
               </h3>
               {(expanded.has(section.category) ? section.rows : section.rows.slice(0, 3)).map(row=>row.kind==="quote"?
-                <LiveOfferRow key={row.id} offer={row.offer} onRefresh={onRefresh}/>:<GetTransferStartingPriceRow key={row.id} price={row.offer}/>)}
+                <LiveOfferRow key={row.id} offer={row.offer}/>:<GetTransferStartingPriceRow key={row.id} price={row.offer}/>)}
               {section.rows.length > 3 && (
                 <button
                   type="button"
@@ -451,13 +411,14 @@ export function LiveResults({
                 >
                   {expanded.has(section.category)
                     ? "Show fewer"
-                    : `Show ${section.rows.length - 3} more ${section.label.toLowerCase()} ${section.startingCount?"options":"offers"}`}
+                    : `Show ${section.rows.length - 3} more ${section.label.toLowerCase()} offers`}
                 </button>
               )}
             </section>
           ))}
+          {vm.sections.length>0&&<div className="space-y-3 border-t pt-5"><a href="#live-results-top" className="inline-flex items-center gap-2 rounded-lg border bg-card px-4 py-2 text-sm font-semibold text-primary"><ArrowUp className="size-4" aria-hidden/>Back to top</a>{vm.sections.length>1&&<CategoryNav sections={vm.sections} label="Jump to category"/>}</div>}
         </div>
-      </div>
+      </div>}
     </section>
   );
 }

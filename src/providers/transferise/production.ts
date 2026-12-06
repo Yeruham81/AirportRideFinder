@@ -1,7 +1,8 @@
+import { COMPARISON_QUOTE_MAX_AGE_MS } from "@/domain/quote-lifetime";
 /** Pure guards for the separately approved live quote/referral preview. */
 export const TRANSFERISE_PARTNER_CODE = "p4";
 // Local refresh policy, not a supplier price/availability guarantee.
-export const TRANSFERISE_QUOTE_MAX_AGE_MS = 5 * 60_000;
+export const TRANSFERISE_QUOTE_MAX_AGE_MS = COMPARISON_QUOTE_MAX_AGE_MS;
 
 export function isTransferiseProductionKey(key: string | undefined): key is string {
   return (

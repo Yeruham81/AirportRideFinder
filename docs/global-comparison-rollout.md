@@ -68,3 +68,6 @@ submission with explicit retry; an unknown legacy-only pickup must be replaced
 with a supported independent location. The comparison service revalidates the
 zone on the server (including geo records without a zone). Local clock time is
 preserved. Existing feature flags and private diagnostics are unchanged.
+
+## Public comparison presentation
+Remove supplier response summaries, repeated booking instructions and separate starting-price counts. Keep From on indicative prices, factual capacity uncertainty, and secure attributed booking links. Full-width rows use provider accent/name and vehicle-type icons, with stronger category grouping and short repeated category navigation plus back-to-top. Move location attribution below the search controls. Standardize local quote display lifetime to fifteen minutes, not a promise of supplier price validity. At expiry hide stale results and show one explicit Update offers action; no automatic supplier re-queries. Retain any earlier returned expiration and all booking link validation. Internal quote/indicative distinction, filtering and analytics remain unchanged.

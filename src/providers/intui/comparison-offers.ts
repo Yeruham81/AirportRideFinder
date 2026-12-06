@@ -1,3 +1,4 @@
+import { COMPARISON_QUOTE_MAX_AGE_MS } from "@/domain/quote-lifetime";
 import type { IntuiBookingCandidate } from "./booking-candidates.server";
 import type { IntuiComparisonOffer } from "@/search/global-comparison.types";
 // At most ten tracked links per committed search. Preserve category diversity
@@ -15,7 +16,7 @@ export function chooseIntuiComparisonCandidates(candidates:readonly IntuiBooking
   return [...first,...rest].slice(0,10);
 }
 // Conservative display lifetime, not a provider price guarantee.
-export const INTUI_COMPARISON_MAX_AGE_MS=5*60_000;
+export const INTUI_COMPARISON_MAX_AGE_MS= COMPARISON_QUOTE_MAX_AGE_MS;
 export function linkedIntuiComparisonOffers(candidates:readonly IntuiBookingCandidate[],links:ReadonlyMap<string,string>,quotedAt:number,bags:number):IntuiComparisonOffer[]{
   return candidates.flatMap(({offer,orderUrl})=>{
     const bookingUrl=links.get(orderUrl);
