@@ -20,3 +20,13 @@ export interface GlobalLocation {
 export type GlobalLocationResult =
   | { kind: "ok"; places: GlobalLocation[] }
   | { kind: "error"; code: "disabled" | "invalid" | "rate_limited" | "timeout" | "unavailable" };
+
+
+// A street/district/suburb is a route reference point, not an exact address.
+// Never accept an arbitrary unknown result, country/state/county or postcode.
+export function quoteReferencePrecision(place: Pick<GlobalLocation,"kind"|"precision"|"resultType">): "point"|"area_reference"|null {
+  if(place.precision==="point")return "point";
+  if(place.precision==="area" && (place.kind==="city" || (place.kind==="area" &&
+    ["street","district","suburb"].includes(place.resultType??""))))return "area_reference";
+  return null;
+}

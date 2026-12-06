@@ -1,5 +1,5 @@
 import type { ResolvedGlobalRecord } from "@/search/global-record.server";
-import type { GlobalLocation } from "@/domain/global-location";
+import { quoteReferencePrecision, type GlobalLocation } from "@/domain/global-location";
 import type { CatalogAirport } from "@/search/airport-catalog";
 import type { RouteInfoQuery, RouteInfoDiagnostics } from "./route-info";
 import type { Money } from "@/domain/money";
@@ -33,7 +33,7 @@ function allowedRecord(r: ResolvedGlobalRecord): r is Exclude<ResolvedGlobalReco
   if (r.kind === "error" || !validPoint(r.place.coords)) return false;
   if (r.kind === "airport") return true;
   // This is a diagnostic route price, not a confirmed pickup address.
-  return r.place.precision === "point" || (r.place.kind === "city" && r.place.precision === "area");
+  return quoteReferencePrecision(r.place) !== null;
 }
 export function validateGlobalRoute(
   input: GlobalQuoteInput, from: ResolvedGlobalRecord, to: ResolvedGlobalRecord,

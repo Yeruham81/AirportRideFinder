@@ -12,6 +12,10 @@ function classify(type: string | null, category: string | null, house: string | 
   if (category === "public_transport.train" || category?.startsWith("public_transport.train.")) return "station";
   if (type === "city") return "city";
   if (type === "building" && house) return "address";
+  // Explicit place categories, not inferred from a name such as "Square".
+  // Do not promote broad administrative results to a point.
+  if ((type === "amenity" || type === "building" || type === "unknown") &&
+      category && /^(?:tourism\.(?:attraction|sights)|heritage|entertainment|commercial|catering|leisure|religion)(?:\.|$)/.test(category)) return "poi";
   if (type && ["country", "state", "county", "district", "suburb", "postcode", "street"].includes(type)) return "area";
   if (type === "amenity") return "poi";
   return "unknown";

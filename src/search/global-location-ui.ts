@@ -48,3 +48,12 @@ export async function searchGlobalSuggestions(
   if (existing?.kind === "ok" || geo?.kind === "ok") return { kind: "ok", places };
   return { kind: "error", code: geo?.kind === "error" ? geo.code : "unavailable" };
 }
+
+
+// Soft preference only, keep results from other countries and original
+// provider ranking within each group. Selection retains original bias for
+// exact server-side re-resolution.
+export function preferLocationCountry(places:readonly LiveLocation[],countryBias?:string):LiveLocation[]{
+  if(!countryBias)return [...places];
+  return [...places].sort((a,b)=>Number(b.global?.countryCode===countryBias)-Number(a.global?.countryCode===countryBias));
+}

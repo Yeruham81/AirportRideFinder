@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { quoteReferencePrecision } from "@/domain/global-location";
 import { parseGeoapifyResults } from "@/providers/geoapify/normalize";
 import { createGeoapifyClient } from "@/providers/geoapify/client.server";
 
@@ -29,6 +30,17 @@ describe("Geoapify isolated foundation", () => {
     expect(result?.map(x => [x.kind, x.precision])).toEqual([["hotel","point"],["city","area"],["unknown","unknown"]]);
     expect(result?.[1]?.timeZone).toBeNull();
     expect(parseGeoapifyResults({ results: null })).toBeNull();
+  });
+  it("recognizes documented named landmark categories and permits limited area references without inventing exact addresses",()=>{
+    const base={...hotel,country_code:"gb",city:"London",name:"Trafalgar Square",formatted:"Trafalgar Square, London, United Kingdom"};
+    const rows=["street","suburb","district","city","postcode","county","state","country","unknown"].map(t=>({...base,place_id:t,category:null,result_type:t}));
+    const result=rows.map(r=>parseGeoapifyResults({results:[r]})![0]!);
+    expect(result.map(quoteReferencePrecision)).toEqual(["area_reference","area_reference","area_reference","area_reference",null,null,null,null,null]);
+    const landmark=parseGeoapifyResults({results:[{...base,category:"tourism.sights",result_type:"unknown"}]})![0]!;
+    expect(landmark.kind).toBe("poi");
+    expect(quoteReferencePrecision(landmark)).toBe("point");
+    const broad=parseGeoapifyResults({results:[{...base,category:"tourism.sights",result_type:"country"}]})![0]!;
+    expect(quoteReferencePrecision(broad)).toBeNull();
   });
   it("fails closed for disabled, invalid or denied requests", async () => {
     const fetchImpl = vi.fn(async () => response());

@@ -26,6 +26,14 @@ describe("Global GetTransfer diagnostic",()=>{
     expect(validateGlobalRoute(input,from,from,"Europe/London",now)).toEqual({kind:"error",code:"same_location"});
     expect(validateGlobalRoute({...input,date:"2026-12-06"} ,from,to,"Europe/London",now)).toEqual({kind:"error",code:"pickup_date_out_of_range"});
   });
+  it("allows a street or district reference while keeping unsupported broad locations rejected",()=>{
+    for(const resultType of ["street","suburb","district"]){
+      expect(validateGlobalRoute(input,from,{kind:"geoapify",place:{...hotel,kind:"area",precision:"area",resultType}},"Europe/London",now).kind).toBe("ok");
+    }
+    for(const resultType of ["country","state","county","postcode",null]){
+      expect(validateGlobalRoute(input,from,{kind:"geoapify",place:{...hotel,kind:"area",precision:"area",resultType}},"Europe/London",now)).toEqual({kind:"error",code:"destination_precision_unsupported"});
+    }
+  });
   it("requires unambiguous airport identity before borrowing timezone",()=>{
     const matched:GlobalLocation={...hotel,name:airport.name,coords:airport.coords,kind:"airport"};
     expect(matchAirportTimeZone(airport,[matched])).toBe("Europe/London");

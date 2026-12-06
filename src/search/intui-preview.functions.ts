@@ -11,6 +11,7 @@ import { isManagedHosting, providerAccessPermitted } from "./managed-hosting-pol
 import { deleteCookie, getCookie, setCookie, setResponseHeader, getRequest, getRequestHeader } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { managedGeocodingReady } from "./global-location-policy.server";
+import { quoteReferencePrecision } from "@/domain/global-location";
 import { getAirportCatalog } from "./airport-catalog.server";
 import { searchGeoapify } from "./global-record.server";
 import { getGlobalGetTransferStartingPrices } from "@/providers/gettransfer/global-diagnostic.server";
@@ -180,17 +181,19 @@ export const getManagedGlobalDiagnosticStatus = createServerFn({method:"POST"}).
   };
 });
 export const searchPrivateGlobalLocations=createServerFn({method:"POST"})
-  .validator((input:unknown)=>z.object({query:z.string().trim().min(2).max(100),mode:z.enum(["autocomplete","forward"])}).strict().parse(input))
+  .validator((input:unknown)=>z.object({query:z.string().trim().min(2).max(100),mode:z.enum(["autocomplete","forward"]),countryBias:z.string().regex(/^[a-z]{2}$/).optional()}).strict().parse(input))
   .handler(async({data})=>{
     preventCaching();
     if(!managedIntuiDiagnosticEnabled()||!previewConfigured())return {kind:"error" as const,code:"disabled"};
     const session=getCookie(COOKIE);
     if(!await verifyPreviewSession(session,secrets()))return {kind:"error" as const,code:"authentication_required"};
     if(!consumePreviewLimit("autocomplete",session))return {kind:"error" as const,code:"rate_limited"};
-    const airports=getAirportCatalog().search(data.query);
-    const geo=data.query.length>=3?await searchGeoapify(data):null;
+    const airports=getAirportCatalog().search(data.query,data.countryBias);
+    const geo=data.query.length>=3?await searchGeoapify({
+      query:data.query,mode:data.mode,...(data.countryBias?{countryBias:data.countryBias}:{}),
+    }):null;
     if(!airports.length && geo?.kind==="error")return geo;
-    return {kind:"ok" as const,airports,places:geo?.kind==="ok"?geo.places:[]};
+    return {kind:"ok" as const,airports,places:geo?.kind==="ok"?geo.places.filter(p=>quoteReferencePrecision(p)!==null):[]};
   });
 export const searchPrivateGetTransferStartingPrices=createServerFn({method:"POST"})
   .validator((input:unknown)=>z.object({

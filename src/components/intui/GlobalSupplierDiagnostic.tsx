@@ -2,7 +2,7 @@ import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
 import type {LiveLocation} from "@/domain/live";
 import {formatMoney} from "@/domain/money";
 import {TransferiseLocationAutocomplete} from "@/components/transferise/TransferiseLocationAutocomplete";
-import {airportPreview,geoapifyPreview} from "@/search/global-location-ui";
+import {airportPreview,geoapifyPreview,preferLocationCountry} from "@/search/global-location-ui";
 import {PARTNER_LINKS} from "@/providers/affiliate-links";
 import {getManagedGlobalDiagnosticStatus,searchPrivateGlobalLocations,searchGlobalIntuiDiagnostic,searchPrivateGetTransferStartingPrices,unlockIntuiPreview,lockIntuiPreview} from "@/search/intui-preview.functions";
 
@@ -13,9 +13,9 @@ const field="mt-1 block h-10 w-full rounded-lg border border-input bg-background
 function identity(p:LiveLocation){
   return {id:p.id,query:p.searchQuery,mode:p.global?.mode??"autocomplete" as const,...(p.global?.countryBias?{countryBias:p.global.countryBias}:{})};
 }
-async function locations(query:string,mode:"autocomplete"|"forward"){
-  const r=await searchPrivateGlobalLocations({data:{query,mode}});
-  return r.kind==="ok"?{kind:"ok" as const,places:[...r.airports.map(a=>airportPreview(a,query)),...r.places.map(p=>geoapifyPreview(p,query,mode))]}:r;
+async function locations(query:string,mode:"autocomplete"|"forward",countryBias?:string){
+  const r=await searchPrivateGlobalLocations({data:{query,mode,...(countryBias?{countryBias}:{})}});
+  return r.kind==="ok"?{kind:"ok" as const,places:preferLocationCountry([...r.airports.map(a=>airportPreview(a,query)),...r.places.map(p=>geoapifyPreview(p,query,mode,countryBias))],countryBias)}:r;
 }
 // Authenticated, explicit operator requests only; no automatic quote requests
 // when the page loads, the route changes, or filters change.
@@ -37,6 +37,9 @@ export function GlobalSupplierDiagnostic(){
   const generation=useRef(0);
   const search=useCallback((q:string)=>locations(q,"autocomplete"),[]);
   const fallback=useCallback((q:string)=>locations(q,"forward"),[]);
+  const destinationBias=from?.global?.countryCode;
+  const destinationSearch=useCallback((q:string)=>locations(q,"autocomplete",destinationBias),[destinationBias]);
+  const destinationFallback=useCallback((q:string)=>locations(q,"forward",destinationBias),[destinationBias]);
   const clear=()=>{generation.current++;setIntui(null);setGT(null);setMessage("");};
   useEffect(()=>{let active=true;void getManagedGlobalDiagnosticStatus().then(r=>{if(active)setStatus(r);}).catch(()=>{});return()=>{active=false;};},[]);
   useEffect(()=>{const timer=setInterval(()=>setClock(Date.now()),30000);return()=>clearInterval(timer);},[]);
@@ -79,8 +82,10 @@ export function GlobalSupplierDiagnostic(){
       <fieldset disabled={busy} className="space-y-3">
         <div className="grid gap-3 md:grid-cols-2">
           <TransferiseLocationAutocomplete<LiveLocation> label="Diagnostic pickup" selected={from} onSelected={p=>{clear();setFrom(p);}} search={search} fallbackSearch={fallback} onInputChange={clear} minCharacters={2} providerLabel="global" diagnostics={false} disabled={busy}/>
-          <TransferiseLocationAutocomplete<LiveLocation> label="Diagnostic destination" selected={to} onSelected={p=>{clear();setTo(p);}} search={search} fallbackSearch={fallback} onInputChange={clear} minCharacters={2} providerLabel="global" diagnostics={false} disabled={busy}/>
+          <TransferiseLocationAutocomplete<LiveLocation> label="Diagnostic destination" selected={to} onSelected={p=>{clear();setTo(p);}} search={destinationSearch} fallbackSearch={destinationFallback} cacheContext={destinationBias??""} onInputChange={clear} minCharacters={2} providerLabel="global" diagnostics={false} disabled={busy}/>
         </div>
+        {destinationBias&&<p className="text-xs text-muted-foreground">Destination suggestions prioritize {destinationBias.toUpperCase()}. Other countries remain available.</p>}
+        {(from?.global?.precision==="area"||to?.global?.precision==="area")&&<p className="text-sm text-muted-foreground">Area reference selected. Prices are based on the displayed geographic reference point, not a confirmed pickup or drop-off address. Choose a specific address or hotel for exact-address testing.</p>}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
           <label className="text-sm font-semibold">Pickup date<input type="date" required className={field} value={date} onChange={e=>{clear();setDate(e.target.value);}}/></label>
           <label className="text-sm font-semibold">Local pickup time<input type="time" required step={300} className={field} value={time} onChange={e=>{clear();setTime(e.target.value);}}/></label>
