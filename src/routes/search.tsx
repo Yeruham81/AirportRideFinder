@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LiveSearchForm } from "@/components/live/LiveSearchForm";
 import { LiveResults } from "@/components/live/LiveResults";
+import { GetTransferStartingPrices } from "@/components/live/GetTransferStartingPrices";
 import { livePassengerCount, type LiveLocation, type LiveSearchResponse } from "@/domain/live";
 import { trackTransferEvent } from "@/lib/analytics";
 import {
@@ -192,7 +193,10 @@ function SearchPage() {
             </button>
           </div>
         ) : vm ? (
-          <LiveResults vm={vm} onChange={update} onRefresh={refresh} />
+          <>
+            <LiveResults vm={vm} onChange={update} onRefresh={refresh} />
+            {availability.getTransferStartingPrices && <GetTransferStartingPrices key={key} request={vm.request} />}
+          </>
         ) : (
           <div className="py-8 text-center">
             <h1 className="font-display text-2xl font-bold">Find your airport transfer</h1>

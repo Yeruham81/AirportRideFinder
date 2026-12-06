@@ -71,4 +71,5 @@ export interface LiveSearchAvailability {
   providers: LiveProviderId[];
   globalLocationPreview?: boolean;
   globalLocationQuotes?: boolean;
+  getTransferStartingPrices?: boolean;
 }

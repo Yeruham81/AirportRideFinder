@@ -15,6 +15,7 @@ import {
 import { allowedPublicOrigin, consumePublicSearchBudget } from "./public-search-security.server";
 import { clientBudgetKey } from "./client-identity.server";
 import type { LiveSearchAvailability, LiveProviderId } from "@/domain/live";
+import { getTransferStartingPricesEnabled } from "./gettransfer-public-policy.server";
 import { globalLocationPreviewEnabled, globalLocationQuotesEnabled } from "./global-location-policy.server";
 
 function headers() {
@@ -75,7 +76,7 @@ export const getLiveSearchAvailability = createServerFn({ method: "POST" }).hand
     const providers: LiveProviderId[] = [];
     if (transferiseEnabled() && transferiseReady()) providers.push("transferise");
     if (alpsEnabled()) providers.push("alps2alps");
-    return { enabled: providers.length > 0, providers, ...(globalLocationPreviewEnabled() ? { globalLocationPreview: true } : {}), ...(globalLocationQuotesEnabled() ? { globalLocationQuotes: true } : {}) };
+    return { enabled: providers.length > 0, providers, ...(globalLocationPreviewEnabled() ? { globalLocationPreview: true } : {}), ...(globalLocationQuotesEnabled() ? { globalLocationQuotes: true } : {}), ...(getTransferStartingPricesEnabled() ? { getTransferStartingPrices: true } : {}) };
   },
 );
 
