@@ -400,7 +400,9 @@ describe("Public homepage to real-data comparison", () => {
     expect(screen.queryAllByTestId("live-offer")).toHaveLength(0);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await screen.findByRole("heading", { name: "1 offer" });
-    expect(screen.getByText("Some providers could not respond. Available offers are shown below.")).toBeInTheDocument();
+    expect(screen.queryByText("Some providers could not respond. Available offers are shown below.")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Provider responses")).not.toBeInTheDocument();
+    expect(screen.getAllByTestId("live-offer")).toHaveLength(1);
     expect(await screen.findByRole("link", { name: "Book on Transferise" })).toHaveAttribute("href", "https://transferise.com/search?ref=p4");
     expect(mocks.quote).toHaveBeenCalledTimes(2);
     expect(mocks.alps).toHaveBeenCalledTimes(2);
