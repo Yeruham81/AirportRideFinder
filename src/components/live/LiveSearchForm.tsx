@@ -6,6 +6,7 @@ import { defaultPickupDate, todayInTimeZone } from "@/domain/time";
 import { TransferiseLocationAutocomplete } from "@/components/transferise/TransferiseLocationAutocomplete";
 import { transferisePickupZoneOptions } from "@/providers/transferise/locations";
 import { loadLiveAlpsCatalog, searchLiveLocations } from "@/search/live-locations";
+import { commitGlobalSearch } from "@/search/global-search-intent";
 import { quoteReadyLocation, searchGlobalSuggestions, searchLocalAirports } from "@/search/global-location-ui";
 import {
   buildLiveRequest,
@@ -109,7 +110,8 @@ export function LiveSearchForm({
     setBusy(true);
     setFeedback(null);
     try {
-      await navigate({ to: "/search", search: liveSearchParams(built.request) });
+      const params=liveSearchParams(built.request);
+      await navigate({ to: "/search", search: from.global||to.global?commitGlobalSearch(params):params });
     } catch {
       setFeedback("The search could not be opened. Please try again.");
     } finally {

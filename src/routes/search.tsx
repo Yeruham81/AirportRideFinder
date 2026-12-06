@@ -9,6 +9,9 @@ import {
   getLiveSearchAvailability,
   searchLiveTransferise,
 } from "@/search/live-transferise.functions";
+import { commitGlobalSearch, isPrivateSearch, isGlobalSelectionId, peekGlobalSearch, takeGlobalSearch, comparisonInput } from "@/search/global-search-intent";
+import { mergeGlobalComparison } from "@/search/merge-global-comparison";
+import type { GlobalComparisonResult } from "@/search/global-comparison.types";
 import { resolveMappedSelection } from "@/search/global-selection";
 import {
   buildLiveRequest,
@@ -49,23 +52,35 @@ function SearchPage() {
   const [state, setState] = useState<SearchState>({ kind: "idle" });
   const [selected, setSelected] = useState<{ from: LiveLocation; to: LiveLocation } | null>(null);
   const [dirty, setDirty] = useState(false);
+  const [committed,setCommitted]=useState<LiveSearchParams|null>(null);
+  const privateRoute=isPrivateSearch(params.r);
+  const formParams=privateRoute?(peekGlobalSearch(params.r)??(committed?.r===params.r?committed:null)??{}):params;
   useEffect(() => {
     const request = ++generation.current;
     let active = true;
     setDirty(false);
     setSelected(null);
-    if (!availability.enabled || !params.from || !params.to) {
+    if (!availability.enabled) {
       setState({ kind: "idle" });
       return;
     }
     setState({ kind: "loading" });
     let measured = false;
     void (async () => {
+      // Defer the one-shot claim until the effect survives initial cleanup.
+      await Promise.resolve();
+      if(!active||request!==generation.current)return;
+      const searchParams=privateRoute?takeGlobalSearch(params.r):params;
+      setCommitted(privateRoute?searchParams:null);
+      if(!searchParams||(!privateRoute&&(isGlobalSelectionId(params.from)||isGlobalSelectionId(params.to)))){
+        setState({kind:"error",message:"For privacy, select your locations and submit a new search."});return;
+      }
+      if(!searchParams.from||!searchParams.to){setState({kind:"idle"});return;}
       // Load the quote engine only for committed searches, in parallel with
       // location revalidation.
       const [from, to, { getLiveAdapters }, { searchLiveTransfers }] = await Promise.all([
-        resolveMappedSelection(params.from, params.fromq, availability.providers, availability.globalLocationQuotes === true, params.frommode, params.frombias),
-        resolveMappedSelection(params.to, params.toq, availability.providers, availability.globalLocationQuotes === true, params.tomode, params.tobias),
+        resolveMappedSelection(searchParams.from, searchParams.fromq, availability.providers, availability.globalLocationQuotes === true, searchParams.frommode, searchParams.frombias),
+        resolveMappedSelection(searchParams.to, searchParams.toq, availability.providers, availability.globalLocationQuotes === true, searchParams.tomode, searchParams.tobias),
         import("@/providers/live-registry"),
         import("@/search/live-orchestrator"),
       ]);
@@ -78,7 +93,7 @@ function SearchPage() {
         return;
       }
       setSelected({ from, to });
-      const built = buildLiveRequest(params, from, to);
+      const built = buildLiveRequest(searchParams, from, to);
       if (built.kind !== "ok") {
         setState({ kind: "error", message: built.message });
         return;
@@ -88,20 +103,32 @@ function SearchPage() {
         bags: built.request.luggage,
         currency: built.request.currency,
       } });
-      const response = await searchLiveTransfers(
+      const globalInput=privateRoute?comparisonInput(built.request):null;
+      const comparisonPromise:Promise<GlobalComparisonResult|null>=globalInput&&(availability.intuiComparison||availability.getTransferStartingPrices)
+        ?import("@/search/global-comparison.functions").then(({searchGlobalComparison})=>{
+          if(!active||request!==generation.current)return null;
+          return searchGlobalComparison({data:globalInput});
+        }).catch(()=>({
+          intui:{status:availability.intuiComparison?"error":"disabled",offers:[]},
+          gettransfer:{status:availability.getTransferStartingPrices?"error":"disabled",offers:[]},
+        }))
+        :Promise.resolve(null);
+      const [legacy,comparison]=await Promise.all([searchLiveTransfers(
         built.request,
         getLiveAdapters(availability.providers, {
           transferise: (data) => searchLiveTransferise({ data }),
         }),
-      );
+      ),comparisonPromise]);
+      const response=mergeGlobalComparison(legacy,comparison);
       if (active && request === generation.current) {
         setState({ kind: "ok", response });
         if (measured) {
-          const failed = response.results.filter(r => r.status === "error" || r.status === "timeout").length;
+          const gt=response.startingPrices;
+          const failed = response.results.filter(r => r.status === "error" || r.status === "timeout").length+Number(gt?.status==="error"||gt?.status==="timeout"||gt?.status==="rate_limited");
           const offers = response.results.flatMap(r => r.offers).filter(o => o.price.currency === response.request.currency).length;
           trackTransferEvent({
-            name: offers > 0 ? "transfer_results" : failed > 0 ? "transfer_search_error" : "transfer_no_results",
-            data: { offer_count: offers, provider_count: response.results.length, failed_provider_count: failed },
+            name: offers > 0 || (gt?.offers.length??0)>0 ? "transfer_results" : failed > 0 ? "transfer_search_error" : "transfer_no_results",
+            data: { offer_count: offers, provider_count: response.results.length+Number(!!gt), failed_provider_count: failed },
           });
         }
       }
@@ -148,7 +175,9 @@ function SearchPage() {
   };
   const refresh = () => {
     trackTransferEvent({ name: "refresh_prices" });
-    update({ r: crypto.randomUUID() });
+    if(privateRoute&&committed?.r===params.r){
+      void navigate({search:commitGlobalSearch(committed),replace:true,resetScroll:false});
+    }else if(!privateRoute&&!isGlobalSelectionId(params.from)&&!isGlobalSelectionId(params.to))update({r:crypto.randomUUID()});
   };
   return (
     <>
@@ -157,7 +186,7 @@ function SearchPage() {
           <LiveSearchForm
             key={key}
             availability={availability}
-            initial={params}
+            initial={formParams}
             selected={selected}
             onEditing={() => {
               generation.current++;
@@ -184,18 +213,18 @@ function SearchPage() {
           <div role="alert" className="rounded-xl border bg-card p-6">
             <h1 className="font-display text-xl font-bold">Check your search</h1>
             <p className="mt-2 text-sm text-muted-foreground">{state.message}</p>
-            <button
+            {(!privateRoute||committed?.r===params.r)&&!isGlobalSelectionId(params.from)&&!isGlobalSelectionId(params.to)&&<button
               type="button"
               onClick={refresh}
               className="mt-3 text-sm font-semibold text-primary underline"
             >
               Try again
-            </button>
+            </button>}
           </div>
         ) : vm ? (
           <>
             <LiveResults vm={vm} onChange={update} onRefresh={refresh} />
-            {availability.getTransferStartingPrices && <GetTransferStartingPrices key={key} request={vm.request} />}
+            {!!vm.startingPrices?.offers.length&&<GetTransferStartingPrices key={key} prices={vm.startingPrices.offers} />}
           </>
         ) : (
           <div className="py-8 text-center">

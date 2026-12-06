@@ -3,7 +3,7 @@ import {
   livePassengerCount,
   type LiveOffer,
   type LiveSearchResponse,
-  type LiveProviderId,
+  type ComparisonProviderId,
 } from "@/domain/live";
 import { CATEGORY_ORDER, CATEGORY_LABEL } from "@/domain/vehicle-taxonomy";
 import type { LiveSearchParams } from "./live-validation";
@@ -22,7 +22,7 @@ export function parseLiveFilters(params: LiveSearchParams): LiveFilters {
     category: CATEGORY_ORDER.includes(params.cat as (typeof CATEGORY_ORDER)[number])
       ? params.cat!
       : "all",
-    provider: ["transferise", "alps2alps"].includes(params.provider ?? "")
+    provider: ["transferise", "alps2alps", "intui"].includes(params.provider ?? "")
       ? params.provider!
       : "all",
     sort: params.sort === "price_desc" ? "price_desc" : "price_asc",
@@ -101,8 +101,9 @@ export function buildLiveViewModel(response: LiveSearchResponse, filters: LiveFi
           ]
         : [];
     }),
-    providers: [...new Set(offers.map((o) => o.providerId))] as LiveProviderId[],
+    providers: [...new Set(offers.map((o) => o.providerId))] as ComparisonProviderId[],
     results: response.results,
+    startingPrices:response.startingPrices,
     failed,
     partial: failed.length > 0 && failed.length < response.results.length,
     priceError,

@@ -21,3 +21,16 @@ Next stage: shared comparison page, local filter/sort, clear From distinction,
 explicit one-shot user submission (never URL reload/prefetch/back navigation),
 privacy-safe location state, mobile UI and end-to-end tests. Do not enable the
 public flags until the complete flow and attribution/partner terms are verified.
+
+## Stage 2 — committed search wiring
+Global selections use an ephemeral browser-only, single pending intent; URL
+contains only a random ID, no location text or coordinates. The intent is
+consumed once (expires after two minutes). Reload, copied link and history
+navigation do not query providers; visitor must submit again. Existing legacy
+provider search URLs remain compatible. When both global identities resolve,
+the same Search transfers action starts the guarded comparison gateway in
+parallel with the established providers. Intui is merged into normal vehicle
+rows with validated, expiring partner links. GetTransfer starting prices
+appear automatically in a separate provisional section (stage 3 will fold
+them into the category UI). No new public flags enabled. Only verified
+vehicle quote counts enter offer_count, not starting prices.

@@ -1,3 +1,5 @@
+import type { ComparisonProviderResult } from "@/search/global-comparison.types";
+import type { StartingPrice } from "@/providers/gettransfer/starting-prices";
 import type { Money } from "./money";
 import type { TransferProvider, VehicleCategory } from "./types";
 
@@ -6,8 +8,9 @@ export const LIVE_PROVIDERS: readonly TransferProvider[] = [
   { id: "transferise", displayName: "Transferise", brand: "blue", isFictional: false },
   { id: "alps2alps", displayName: "Alps2Alps", brand: "nest", isFictional: false },
 ];
-export const liveProviderName = (id: LiveProviderId) =>
-  LIVE_PROVIDERS.find((p) => p.id === id)!.displayName;
+export type ComparisonProviderId=LiveProviderId|"intui";
+export const liveProviderName = (id: ComparisonProviderId) =>
+  id==="intui"?"Intui.travel":LIVE_PROVIDERS.find((p) => p.id === id)!.displayName;
 
 export interface LiveLocation {
   id: string;
@@ -42,7 +45,7 @@ export const livePassengerCount = (request: LiveSearchRequest) =>
 
 export interface LiveOffer {
   id: string;
-  providerId: LiveProviderId;
+  providerId: ComparisonProviderId;
   vehicleLabel: string;
   category: VehicleCategory;
   price: Money;
@@ -57,7 +60,7 @@ export interface LiveOffer {
   bagMode: "winter" | "summer" | null;
 }
 export interface LiveProviderResult {
-  providerId: LiveProviderId;
+  providerId: ComparisonProviderId;
   status: "ok" | "no_offers" | "unsupported" | "error" | "timeout";
   offers: LiveOffer[];
   code?: string;
@@ -65,6 +68,7 @@ export interface LiveProviderResult {
 export interface LiveSearchResponse {
   request: LiveSearchRequest;
   results: LiveProviderResult[];
+  startingPrices?: ComparisonProviderResult<StartingPrice>;
 }
 export interface LiveSearchAvailability {
   enabled: boolean;

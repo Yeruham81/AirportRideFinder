@@ -77,7 +77,7 @@ export const getLiveSearchAvailability = createServerFn({ method: "POST" }).hand
     const providers: LiveProviderId[] = [];
     if (transferiseEnabled() && transferiseReady()) providers.push("transferise");
     if (alpsEnabled()) providers.push("alps2alps");
-    return { enabled: providers.length > 0, providers, ...(globalLocationPreviewEnabled() ? { globalLocationPreview: true } : {}), ...(globalLocationQuotesEnabled() ? { globalLocationQuotes: true } : {}), ...(getTransferStartingPricesEnabled() ? { getTransferStartingPrices: true } : {}), ...(intuiComparisonEnabled() ? { intuiComparison: true } : {}) };
+    return { enabled: providers.length > 0 || intuiComparisonEnabled() || getTransferStartingPricesEnabled(), providers, ...(globalLocationPreviewEnabled() ? { globalLocationPreview: true } : {}), ...(globalLocationQuotesEnabled() ? { globalLocationQuotes: true } : {}), ...(getTransferStartingPricesEnabled() ? { getTransferStartingPrices: true } : {}), ...(intuiComparisonEnabled() ? { intuiComparison: true } : {}) };
   },
 );
 

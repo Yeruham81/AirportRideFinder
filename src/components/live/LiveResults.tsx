@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { trackTransferEvent } from "@/lib/analytics";
 import { ArrowUpRight, Briefcase, CarFront, SlidersHorizontal, UsersRound } from "lucide-react";
-import type { LiveOffer } from "@/domain/live";
+import type { LiveOffer, ComparisonProviderId } from "@/domain/live";
 import { livePassengerCount, liveProviderName } from "@/domain/live";
 import { formatMoney } from "@/domain/money";
 import { CATEGORY_LABEL } from "@/domain/vehicle-taxonomy";
@@ -27,7 +27,9 @@ function LiveBookingButton({ offer, onRefresh }: { offer: LiveOffer; onRefresh: 
             bookingUrl: offer.bookingUrl,
             quotedAt: offer.quotedAt,
           }
-        : {
+        : offer.providerId==="intui"
+          ? {source:"intui_live" as const,providerId:"intui" as const,actionable:true,bookingUrl:offer.bookingUrl,quotedAt:offer.quotedAt,expiresAt:offer.expiresAt}
+          : {
             source: "public_live" as const,
             providerId: "alps2alps" as const,
             actionable: true,
@@ -131,7 +133,7 @@ function LiveOfferRow({ offer, onRefresh }: { offer: LiveOffer; onRefresh: () =>
           <div className="flex flex-col gap-1">
             <LiveBookingButton offer={offer} onRefresh={onRefresh} />
             <p className="text-center text-[11px] text-muted-foreground">
-              {offer.bookingScope === "route"
+              {offer.providerId==="intui"?"Confirm exact address, time and final price":offer.bookingScope === "route"
                 ? "Choose your vehicle on the provider’s site"
                 : "Book on the provider’s site"}
             </p>
@@ -180,9 +182,9 @@ function LiveFilterPanel({
         >
           <option value="all">All providers</option>
           {f.provider !== "all" &&
-            !vm.providers.includes(f.provider as "transferise" | "alps2alps") && (
+            !vm.providers.includes(f.provider as ComparisonProviderId) && (
               <option value={f.provider}>
-                {liveProviderName(f.provider as "transferise" | "alps2alps")} (0)
+                {liveProviderName(f.provider as ComparisonProviderId)} (0)
               </option>
             )}
           {vm.providers.map((id) => (
@@ -322,6 +324,7 @@ export function LiveResults({
           </p>
         ))}
       </div>
+      {vm.results.some(result=>result.providerId==="intui"&&result.offers.length>0)&&<p className="text-xs text-muted-foreground">Intui prices are vehicle quotes; confirm the exact address, pickup or flight arrival time, and any additional charges on Intui.travel.</p>}
       {vm.partial && (
         <p role="status" className="text-sm text-muted-foreground">
           Some providers could not respond. Available offers are shown below.
