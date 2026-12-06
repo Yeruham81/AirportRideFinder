@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   search: vi.fn(),
   resolve: vi.fn(),
   analytics: vi.fn(),
+  global:false,
+  comparison:vi.fn(),
 }));
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-router")>()),
@@ -23,9 +25,12 @@ vi.mock("@/search/live-transferise.functions", () => ({
   getLiveSearchAvailability: async () => ({
     enabled: true,
     providers: ["transferise", "alps2alps"],
+    ...(mocks.global?{globalLocationPreview:true,globalLocationQuotes:true,intuiComparison:true,getTransferStartingPrices:true}:{}),
   }),
   searchLiveTransferise: mocks.quote,
 }));
+vi.mock("@/search/global-selection",()=>({resolveMappedSelection:mocks.resolve}));
+vi.mock("@/search/global-comparison.functions",()=>({searchGlobalComparison:mocks.comparison}));
 vi.mock("@/search/live-locations", () => ({
   searchLiveLocations: mocks.search,
   resolveLiveSelection: mocks.resolve,
@@ -38,11 +43,13 @@ vi.mock("@/providers/alps2alps/public-quote", async (importOriginal) => ({
 import { buildAlpsPublicQuoteUrl } from "@/providers/alps2alps/public-quote";
 import { routeTree } from "@/routeTree.gen";
 import { LIVE_FROM, LIVE_TO } from "./live-fixtures";
+import { commitGlobalSearch } from "@/search/global-search-intent";
 import { defaultPickupDate } from "@/domain/time";
 
 beforeEach(() => {
   vi.stubGlobal("crypto", webcrypto);
   vi.clearAllMocks();
+  mocks.global=false;
   mocks.analytics.mockReturnValue(true);
   mocks.search.mockImplementation(async (query: string) => ({
     kind: "ok",
@@ -72,6 +79,48 @@ afterEach(() => {
 });
 
 describe("Public homepage to real-data comparison", () => {
+  it("queries the new suppliers only once on an explicit private global search, not on URL restore or filtering",async()=>{
+    mocks.global=true;
+    const from={...LIVE_FROM,id:"ourairports|1",searchQuery:"AYT",global:{source:"ourairports" as const,countryCode:"tr",coords:{lat:36.9,lng:30.8},precision:"airport_reference"}};
+    const to={...LIVE_TO,id:"geoapify|hotel",searchQuery:"Example hotel address",global:{source:"geoapify" as const,countryCode:"tr",coords:{lat:36.85,lng:30.7},precision:"point"}};
+    mocks.resolve.mockImplementation(async(id:string)=>id===from.id?from:id===to.id?to:null);
+    mocks.comparison.mockImplementation(async()=>{
+      const quotedAt=Date.now();
+      return {intui:{status:"ok",offers:[{id:"intui:test:0",providerId:"intui",vehicleLabel:"Standard sedan",category:"standard_sedan",price:{currency:"EUR",minor:4500},maxPassengers:4,maxLuggage:3,confirmedBags:2,quotedAt,expiresAt:quotedAt+300000,bookingUrl:"https://intui.tpk.lv/mock-only"}]},
+        gettransfer:{status:"ok",offers:[{type:"economy",label:"Economy",category:"economy_sedan",price:{currency:"EUR",minor:1500},priceSource:"min"}]}};
+    });
+    const params={from:from.id,to:to.id,fromq:from.searchQuery,toq:to.searchQuery,date:defaultPickupDate("Europe/Istanbul"),time:"14:00",tz:"Europe/Istanbul",pax:2,bags:2,currency:"EUR"};
+    const intent=commitGlobalSearch(params);
+    expect(Object.keys(intent)).toEqual(["r"]);
+    const path="/search?"+new URLSearchParams({r:intent.r!});
+    const makeRouter=(url:string)=>createRouter({routeTree,history:createMemoryHistory({initialEntries:[url]}),context:{queryClient:new QueryClient()}});
+    const router=makeRouter(path);
+    await router.load();
+    render(<RouterProvider router={router}/>);
+    await screen.findByRole("heading",{name:"2 offers"});
+    const intui=await screen.findByRole("link",{name:"Continue to Intui.travel"});
+    expect(intui).toHaveAttribute("href","https://intui.tpk.lv/mock-only");
+    expect(screen.getByTestId("gettransfer-starting-price")).toHaveTextContent("From €15");
+    expect(mocks.comparison).toHaveBeenCalledOnce();
+    expect(mocks.comparison).toHaveBeenCalledWith({data:expect.objectContaining({from:{id:from.id,query:"AYT",mode:"autocomplete"},to:{id:to.id,query:to.searchQuery,mode:"autocomplete"},pickupTimeZone:"Europe/Istanbul"})});
+    expect(router.state.location.search).not.toHaveProperty("fromq");
+    fireEvent.change(screen.getByLabelText("Provider",{selector:"select"}),{target:{value:"intui"}});
+    await screen.findByRole("heading",{name:"1 offer"});
+    expect(mocks.comparison).toHaveBeenCalledOnce();
+    cleanup();
+    const reloaded=makeRouter(path);
+    await reloaded.load();
+    render(<RouterProvider router={reloaded}/>);
+    await screen.findByText("For privacy, select your locations and submit a new search.");
+    expect(mocks.comparison).toHaveBeenCalledOnce();
+    cleanup();
+    const old=makeRouter("/search?"+new URLSearchParams(Object.fromEntries(Object.entries(params).map(([k,v])=>[k,String(v)]))));
+    await old.load();
+    render(<RouterProvider router={old}/>);
+    await screen.findByText("For privacy, select your locations and submit a new search.");
+    expect(mocks.comparison).toHaveBeenCalledOnce();
+    expect(mocks.quote).toHaveBeenCalledOnce();
+  });
   it("submits canonical locations, queries only on committed searches and keeps filtering local", async () => {
     const router = createRouter({
       routeTree,

@@ -175,7 +175,7 @@ function SearchPage() {
   };
   const refresh = () => {
     trackTransferEvent({ name: "refresh_prices" });
-    if(privateRoute&&committed?.r===params.r){
+    if(privateRoute&&committed&&committed.r===params.r){
       void navigate({search:commitGlobalSearch(committed),replace:true,resetScroll:false});
     }else if(!privateRoute&&!isGlobalSelectionId(params.from)&&!isGlobalSelectionId(params.to))update({r:crypto.randomUUID()});
   };
