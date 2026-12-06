@@ -189,7 +189,9 @@ export const searchPrivateGlobalLocations=createServerFn({method:"POST"})
     if(!await verifyPreviewSession(session,secrets()))return {kind:"error" as const,code:"authentication_required"};
     if(!consumePreviewLimit("autocomplete",session))return {kind:"error" as const,code:"rate_limited"};
     const airports=getAirportCatalog().search(data.query,data.countryBias);
-    const geo=data.query.length>=3?await searchGeoapify(data):null;
+    const geo=data.query.length>=3?await searchGeoapify({
+      query:data.query,mode:data.mode,...(data.countryBias?{countryBias:data.countryBias}:{}),
+    }):null;
     if(!airports.length && geo?.kind==="error")return geo;
     return {kind:"ok" as const,airports,places:geo?.kind==="ok"?geo.places.filter(p=>quoteReferencePrecision(p)!==null):[]};
   });
