@@ -6,7 +6,7 @@ import { isAbsolute, join, resolve, sep } from "node:path";
 
 const MAX_ROWS = 4096;
 const MAX_PAGES = 4096;
-const KEY = /^(?:public:global|preview:login:global|preview:(?:search|autocomplete):global|public:(?:places|quote):[a-f0-9]{64}|preview:(?:search|autocomplete):[a-f0-9]{64})$/;
+const KEY = /^(?:public:global|geocode:minute|geocode:hour|geocode:lookup|gettransfer:minute|gettransfer:hour|preview:login:global|preview:(?:search|autocomplete):global|public:(?:places|quote):[a-f0-9]{64}|preview:(?:search|autocomplete):[a-f0-9]{64})$/;
 
 function budgetFailure(reason) {
   return Object.assign(new Error("Budget storage unavailable"), { arfBudgetReason: reason });
@@ -137,5 +137,25 @@ export function previewBudgetRules(action, sessionDigest) {
   return [
     { key: "preview:" + action + ":global", max: search ? 100 : 80, cost: 1, windowMs },
     { key: "preview:" + action + ":" + sessionDigest, max: search ? 12 : 40, cost: 1, windowMs },
+  ];
+}
+
+// Independent quota for Geoapify only. At most 80 per hour and 12 per minute,
+// across processes and restarts. No user queries or identities in SQLite.
+export function geocodeBudgetRules() {
+  return [
+    { key: "geocode:minute", max: 12, cost: 1, windowMs: 60000 },
+    { key: "geocode:hour", max: 80, cost: 1, windowMs: 3600000 },
+  ];
+}
+
+export function geocodeLookupBudgetRules() {
+  return [{ key: "geocode:lookup", max: 40, cost: 1, windowMs: 60000 }];
+}
+
+export function getTransferBudgetRules() {
+  return [
+    {key:"gettransfer:minute",max:3,cost:1,windowMs:60000},
+    {key:"gettransfer:hour",max:30,cost:1,windowMs:3600000},
   ];
 }

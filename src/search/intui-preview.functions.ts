@@ -7,9 +7,14 @@
  * shared distributed limiter on any public-facing deployment.
  */
 import { createServerFn } from "@tanstack/react-start";
-import { providerAccessPermitted } from "./managed-hosting-policy.server";
-import { deleteCookie, getCookie, setCookie, setResponseHeader } from "@tanstack/react-start/server";
+import { isManagedHosting, providerAccessPermitted } from "./managed-hosting-policy.server";
+import { deleteCookie, getCookie, setCookie, setResponseHeader, getRequest, getRequestHeader } from "@tanstack/react-start/server";
 import { z } from "zod";
+import { managedGeocodingReady } from "./global-location-policy.server";
+import { getAirportCatalog } from "./airport-catalog.server";
+import { searchGeoapify } from "./global-record.server";
+import { getGlobalGetTransferStartingPrices } from "@/providers/gettransfer/global-diagnostic.server";
+import { getGlobalIntuiDiagnostic } from "@/providers/intui/global-diagnostic.server";
 import { LOCATIONS } from "@/data/locations";
 import { createIntuiAdapter } from "@/providers/intui/adapter.server";
 import { searchTransfers } from "@/search/orchestrator";
@@ -40,8 +45,12 @@ const previewSearchSchema = z.object({
   bags: z.number().int().min(0).max(16),
 }).strict();
 
+function managedIntuiDiagnosticEnabled() {
+  return isManagedHosting() && managedGeocodingReady() && process.env["ARF_MANAGED_INTUI_DIAGNOSTIC_ENABLED"] === "true" &&
+    getRequestHeader("origin") === "https://www.airportridefinder.com" && new URL(getRequest().url).hostname === "www.airportridefinder.com";
+}
 function previewConfigured() {
-  return providerAccessPermitted() && process.env["INTUI_PREVIEW_ENABLED"] === "true" &&
+  return (providerAccessPermitted() || managedIntuiDiagnosticEnabled()) && process.env["INTUI_PREVIEW_ENABLED"] === "true" &&
     process.env["INTUI_LIVE_ENABLED"] === "true" &&
     !!process.env["INTUI_API_KEY"]?.trim();
 }
@@ -134,4 +143,68 @@ export const loadIntuiPreview = createServerFn({ method: "POST" })
         offer.providerId === "intui" && offer.source === "live" && !offer.actionable
       ),
     };
+  });
+
+const globalIdentity=z.object({
+  id:z.string().max(524).regex(/^(?:ourairports\|[1-9]\d{0,15}|geoapify\|[^\u0000-\u001f\u007f]{1,512})$/),
+  query:z.string().trim().min(2).max(100),mode:z.enum(["autocomplete","forward"]),
+  countryBias:z.string().regex(/^[a-z]{2}$/).optional(),
+}).strict();
+const count=z.number().int().min(0).max(16);
+export const searchGlobalIntuiDiagnostic=createServerFn({method:"POST"})
+  .validator((input:unknown)=>z.object({
+    from:globalIdentity,to:globalIdentity,date:z.string().max(32),time:z.string().max(32),
+    adults:count,children:count,infants:count,childSeats:count,boosters:count,luggage:count,skiBags:count,currency:z.enum(["EUR","GBP","USD"]),
+  }).strict().parse(input))
+  .handler(async({data})=>{
+    preventCaching();
+    if(!previewConfigured()||!managedIntuiDiagnosticEnabled())return {kind:"disabled" as const};
+    const config=secrets();const session=getCookie(COOKIE);
+    if(!previewSecretsReady(config)||!await verifyPreviewSession(session,config))return {kind:"authentication_required" as const};
+    if(!consumePreviewLimit("search",session))return {kind:"rate_limited" as const};
+    return getGlobalIntuiDiagnostic(data);
+  });
+
+
+// Client POST status, not the SSR loader: canonical Origin is required.
+// Public global UI and public supplier flags are not required for this test.
+export const getManagedGlobalDiagnosticStatus = createServerFn({method:"POST"}).handler(async()=>{
+  preventCaching();
+  if(!managedIntuiDiagnosticEnabled() || !previewConfigured() || !previewSecretsReady(secrets()))return {kind:"disabled" as const};
+  if(!await verifyPreviewSession(getCookie(COOKIE),secrets()))return {kind:"authentication_required" as const};
+  return {kind:"authenticated" as const,
+    getTransfer:process.env["ARF_MANAGED_GETTRANSFER_DIAGNOSTIC_ENABLED"]==="true" &&
+      process.env["GETTRANSFER_PRODUCTION_PREVIEW_ENABLED"]==="true" && !!process.env["GETTRANSFER_PRODUCTION_TOKEN"]?.trim(),
+    links:process.env["ARF_INTUI_TP_LINK_DIAGNOSTIC_ENABLED"]==="true" &&
+      !!process.env["TRAVELPAYOUTS_API_TOKEN"]?.trim() && /^[1-9]\d{0,11}$/.test(process.env["TRAVELPAYOUTS_MARKER"]??""),
+  };
+});
+export const searchPrivateGlobalLocations=createServerFn({method:"POST"})
+  .validator((input:unknown)=>z.object({query:z.string().trim().min(2).max(100),mode:z.enum(["autocomplete","forward"])}).strict().parse(input))
+  .handler(async({data})=>{
+    preventCaching();
+    if(!managedIntuiDiagnosticEnabled()||!previewConfigured())return {kind:"error" as const,code:"disabled"};
+    const session=getCookie(COOKIE);
+    if(!await verifyPreviewSession(session,secrets()))return {kind:"error" as const,code:"authentication_required"};
+    if(!consumePreviewLimit("autocomplete",session))return {kind:"error" as const,code:"rate_limited"};
+    const airports=getAirportCatalog().search(data.query);
+    const geo=data.query.length>=3?await searchGeoapify(data):null;
+    if(!airports.length && geo?.kind==="error")return geo;
+    return {kind:"ok" as const,airports,places:geo?.kind==="ok"?geo.places:[]};
+  });
+export const searchPrivateGetTransferStartingPrices=createServerFn({method:"POST"})
+  .validator((input:unknown)=>z.object({
+    from:globalIdentity,to:globalIdentity,date:z.string().max(32),time:z.string().max(32),
+    adults:count,children:count,infants:count,childSeats:count,boosters:count,luggage:count,skiBags:count,currency:z.enum(["EUR","GBP","USD"]),
+  }).strict().parse(input))
+  .handler(async({data})=>{
+    preventCaching();
+    if(!managedIntuiDiagnosticEnabled()||!previewConfigured()||
+      process.env["ARF_MANAGED_GETTRANSFER_DIAGNOSTIC_ENABLED"]!=="true"||
+      process.env["GETTRANSFER_PRODUCTION_PREVIEW_ENABLED"]!=="true"||
+      !process.env["GETTRANSFER_PRODUCTION_TOKEN"]?.trim())return {kind:"error" as const,code:"disabled"};
+    const session=getCookie(COOKIE);
+    if(!await verifyPreviewSession(session,secrets()))return {kind:"error" as const,code:"authentication_required"};
+    if(!consumePreviewLimit("search",session))return {kind:"error" as const,code:"rate_limited"};
+    return getGlobalGetTransferStartingPrices(data);
   });

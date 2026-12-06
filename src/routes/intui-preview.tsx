@@ -4,6 +4,7 @@ import { getLocation } from "@/data/locations";
 import { loadIntuiPreview, unlockIntuiPreview, lockIntuiPreview } from "@/search/intui-preview.functions";
 import { parseSearchParams } from "@/search/validation";
 import { INTUI_PREVIEW_MESSAGES } from "@/search/intui-preview-errors";
+import { GlobalSupplierDiagnostic } from "@/components/intui/GlobalSupplierDiagnostic";
 import { IntuiPreviewOfferResults } from "@/components/intui/IntuiPreviewOfferResults";
 
 export const Route = createFileRoute("/intui-preview")({
@@ -228,6 +229,7 @@ function IntuiPreview() {
         </>
       )}
 
+      <GlobalSupplierDiagnostic />
       <Link to="/search" className="inline-flex text-sm font-semibold text-primary underline">
         Return to the sample comparison
       </Link>

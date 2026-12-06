@@ -2,13 +2,14 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LiveSearchForm } from "@/components/live/LiveSearchForm";
 import { LiveResults } from "@/components/live/LiveResults";
+import { GetTransferStartingPrices } from "@/components/live/GetTransferStartingPrices";
 import { livePassengerCount, type LiveLocation, type LiveSearchResponse } from "@/domain/live";
 import { trackTransferEvent } from "@/lib/analytics";
 import {
   getLiveSearchAvailability,
   searchLiveTransferise,
 } from "@/search/live-transferise.functions";
-import { resolveLiveSelection } from "@/search/live-locations";
+import { resolveMappedSelection } from "@/search/global-selection";
 import {
   buildLiveRequest,
   liveSearchKey,
@@ -63,8 +64,8 @@ function SearchPage() {
       // Load the quote engine only for committed searches, in parallel with
       // location revalidation.
       const [from, to, { getLiveAdapters }, { searchLiveTransfers }] = await Promise.all([
-        resolveLiveSelection(params.from, params.fromq, availability.providers),
-        resolveLiveSelection(params.to, params.toq, availability.providers),
+        resolveMappedSelection(params.from, params.fromq, availability.providers, availability.globalLocationQuotes === true, params.frommode, params.frombias),
+        resolveMappedSelection(params.to, params.toq, availability.providers, availability.globalLocationQuotes === true, params.tomode, params.tobias),
         import("@/providers/live-registry"),
         import("@/search/live-orchestrator"),
       ]);
@@ -120,7 +121,7 @@ function SearchPage() {
     };
     // Only a committed route/party/date/currency search re-fetches. Filters stay local.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, availability.enabled, providerKey]);
+  }, [key, availability.enabled, providerKey, availability.globalLocationQuotes]);
   const filters = parseLiveFilters(params);
   const filterKey = JSON.stringify(filters);
   const vm = useMemo(
@@ -192,7 +193,10 @@ function SearchPage() {
             </button>
           </div>
         ) : vm ? (
-          <LiveResults vm={vm} onChange={update} onRefresh={refresh} />
+          <>
+            <LiveResults vm={vm} onChange={update} onRefresh={refresh} />
+            {availability.getTransferStartingPrices && <GetTransferStartingPrices key={key} request={vm.request} />}
+          </>
         ) : (
           <div className="py-8 text-center">
             <h1 className="font-display text-2xl font-bold">Find your airport transfer</h1>

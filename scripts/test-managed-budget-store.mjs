@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
-import { openBudgetStore, previewBudgetRules, publicBudgetRules, validatePrivateBudgetDir } from "./managed-budget-store.mjs";
+import { openBudgetStore, previewBudgetRules, publicBudgetRules, getTransferBudgetRules, geocodeBudgetRules, geocodeLookupBudgetRules, validatePrivateBudgetDir } from "./managed-budget-store.mjs";
 
 const run = promisify(execFile);
 const script = fileURLToPath(import.meta.url);
@@ -58,6 +58,16 @@ if (process.argv[2] === "--worker") {
       assert.equal(store.consume(previewBudgetRules("search", "raw-session-token"), now), "unavailable");
       assert.equal(store.consume([{ key: "public:global", max: 60, cost: -1, windowMs: 60000 }], now), "unavailable");
       console.log("PASS independent preview budgets and strict opaque key validation");
+      for(let i=0;i<3;i++) assert.equal(store.consume(getTransferBudgetRules(),now),"allowed");
+      assert.equal(store.consume(getTransferBudgetRules(),now),"limited");
+      for(let i=0;i<12;i++) assert.equal(store.consume(geocodeBudgetRules(),now),"allowed");
+      assert.equal(store.consume(geocodeBudgetRules(),now),"limited");
+      for(let i=0;i<40;i++) assert.equal(store.consume(geocodeLookupBudgetRules(),now),"allowed");
+      assert.equal(store.consume(geocodeLookupBudgetRules(),now),"limited");
+      for(let minute=1;minute<10;minute++) for(let i=0;i<3;i++) assert.equal(store.consume(getTransferBudgetRules(),now+minute*60000),"allowed");
+      assert.equal(store.consume(getTransferBudgetRules(),now+600000),"limited");
+      assert.equal(store.consume(getTransferBudgetRules(),now+3600000),"allowed");
+      console.log("PASS separate geocoder lookup/upstream quotas and GetTransfer minute/hour limits");
     } finally { store.close(); }
     assert.equal(store.consume(publicBudgetRules(id, "quote"), now), "unavailable");
     chmodSync(dir, 0o755);

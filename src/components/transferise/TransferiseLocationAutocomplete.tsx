@@ -28,6 +28,10 @@ export function TransferiseLocationAutocomplete<
   diagnostics = true,
   onInputChange,
   onInputFocus,
+  earlySearch,
+  fallbackSearch,
+  cacheContext = "",
+  optionNote,
 }: {
   label: string;
   selected: T | null;
@@ -43,6 +47,10 @@ export function TransferiseLocationAutocomplete<
     { kind: "ok"; places: T[] } | Extract<TransferisePlaceSuggestions, { kind: "error" }>
   >;
   disabled?: boolean;
+  earlySearch?: (query: string) => Promise<{ kind: "ok"; places: T[] } | Extract<TransferisePlaceSuggestions, { kind: "error" }>>;
+  fallbackSearch?: (query: string) => Promise<{ kind: "ok"; places: T[] } | Extract<TransferisePlaceSuggestions, { kind: "error" }>>;
+  cacheContext?: string;
+  optionNote?: (place: T) => string | null;
 }) {
   const id = useId();
   const [term, setTerm] = useState(selected?.label ?? "");
@@ -53,10 +61,13 @@ export function TransferiseLocationAutocomplete<
     query: string;
     result: { kind: "ok"; places: T[] } | Extract<TransferisePlaceSuggestions, { kind: "error" }>;
   } | null>(null);
+  const [forward, setForward] = useState(false);
+  const [early, setEarly] = useState<{ query: string; places: T[] } | null>(null);
   const generation = useRef(0);
   const cache = useRef(new Map<string, { places: T[]; until: number }>());
   const query = term.trim();
-  const cacheKey = normalize(query);
+  const cacheKey = cacheContext + "|" + (forward ? "forward" : "auto") + "|" + normalize(query);
+  const searchTerm = normalize(query);
 
   useEffect(() => {
     if (selected) setTerm(selected.label);
@@ -75,7 +86,13 @@ export function TransferiseLocationAutocomplete<
     }
     setLoading(true);
     const timer = setTimeout(() => {
-      void search(query)
+      if (earlySearch && !forward) {
+        void earlySearch(query).then(result => {
+          if (active && request === generation.current && result.kind === "ok")
+            setEarly({ query: cacheKey, places: result.places });
+        }).catch(() => {});
+      }
+      void (forward && fallbackSearch ? fallbackSearch(query) : search(query))
         .then((result) => {
           if (!active || request !== generation.current) return;
           setResponse({ query: cacheKey, result });
@@ -97,13 +114,16 @@ export function TransferiseLocationAutocomplete<
       clearTimeout(timer);
       active = false;
     };
-  }, [query, cacheKey, term, open, disabled, selected, search, minCharacters]);
+  }, [query, cacheKey, term, open, disabled, selected, search, minCharacters, earlySearch, fallbackSearch, forward]);
 
   const suggestions = new Map<string, T>();
   if (response?.query === cacheKey && response.result.kind === "ok") {
     for (const place of response.result.places) suggestions.set(place.id, place);
   }
-  if (query.length > 0) {
+  if (early?.query === cacheKey) {
+    for (const place of early.places) if (!suggestions.has(place.id)) suggestions.set(place.id, place);
+  }
+  if (query.length > 0 && !earlySearch) {
     // A short-query empty reply must not hide known matching database records
     // returned by an earlier, longer query. Fresh results take precedence.
     for (const entry of cache.current.values())
@@ -111,7 +131,7 @@ export function TransferiseLocationAutocomplete<
         for (const place of entry.places)
           if (
             !suggestions.has(place.id) &&
-            normalize(place.label + " " + place.name).includes(cacheKey)
+            normalize(place.label + " " + place.name).includes(searchTerm)
           )
             suggestions.set(place.id, place);
       }
@@ -127,6 +147,8 @@ export function TransferiseLocationAutocomplete<
     onInputChange?.();
     generation.current++;
     setTerm(value);
+    setForward(false);
+    setEarly(null);
     setResponse(null);
     setActive(-1);
     setOpen(true);
@@ -228,11 +250,19 @@ export function TransferiseLocationAutocomplete<
                     {place.kind}
                     {place.iata ? " · " + place.iata : ""}
                     {place.country ? " · " + place.country : ""}
+                    {optionNote?.(place) ? " · " + optionNote(place) : ""}
                   </span>
                 </button>
               </li>
             ))}
           </ul>
+          {fallbackSearch && !forward && !loading && !awaitingResponse && query.length >= 3 && (
+            <button type="button" className="px-3 py-2 text-xs font-semibold text-primary underline"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => { setEarly(null); setResponse(null); setForward(true); setActive(-1); }}>
+              Search full address or name
+            </button>
+          )}
           {(error || loading || awaitingResponse || matches.length === 0) && (
             <p role="status" className="px-2 py-1 text-xs text-muted-foreground">
               {error

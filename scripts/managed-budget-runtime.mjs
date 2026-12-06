@@ -1,7 +1,7 @@
 // Node-only bridge installed before Nitro starts. The ordinary build never
 // imports node:sqlite. Open lazily, never create a fallback in memory.
 import { createHmac } from "node:crypto";
-import { openBudgetStore, publicBudgetRules, previewBudgetRules } from "./managed-budget-store.mjs";
+import { openBudgetStore, publicBudgetRules, previewBudgetRules, geocodeBudgetRules, geocodeLookupBudgetRules, getTransferBudgetRules } from "./managed-budget-store.mjs";
 
 export const BUDGET_BRIDGE = Symbol.for("arf.managed-budget.v1");
 
@@ -36,6 +36,13 @@ export function createManagedBudgetBridge(directory, secret) {
   return Object.freeze({
     publicBudget(client, action, now) {
       return consume(publicBudgetRules(client, action), now);
+    },
+    getTransferBudget(now) { return consume(getTransferBudgetRules(),now); },
+    geocodeLookupBudget(now) {
+      return consume(geocodeLookupBudgetRules(), now);
+    },
+    geocodeBudget(now) {
+      return consume(geocodeBudgetRules(), now);
     },
     previewBudget(action, session, now) {
       if (!validSecret) return false;

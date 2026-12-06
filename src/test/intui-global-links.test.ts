@@ -1,0 +1,50 @@
+import {describe,it,expect,vi} from "vitest";
+import {createIntuiPartnerLinks,validIntuiPartnerUrl} from "@/providers/intui/travelpayouts-links.server";
+import {extractIntuiBookingCandidates,validIntuiOrderUrl} from "@/providers/intui/booking-candidates.server";
+import {normalizeIntuiOffers} from "@/providers/intui/normalize";
+import {buildGlobalIntuiQuery} from "@/providers/intui/global-query";
+import type {GlobalLocation} from "@/domain/global-location";
+import type {GlobalQuoteInput} from "@/providers/gettransfer/global-query";
+
+const hotel:GlobalLocation={id:"geoapify|a",name:"Hotel A",label:"Hotel A",countryCode:"gb",country:"United Kingdom",city:"London",coords:{lat:51.5,lng:-0.1},timeZone:"Europe/London",kind:"hotel",precision:"point",category:"accommodation.hotel",resultType:"amenity",source:"geoapify",attribution:null};
+const from={kind:"geoapify" as const,place:hotel};
+const to={kind:"geoapify" as const,place:{...hotel,id:"geoapify|b",coords:{lat:51.47,lng:-0.45}}};
+const input:GlobalQuoteInput={date:"2027-01-05",time:"14:05",adults:2,children:0,infants:0,childSeats:0,boosters:0,luggage:2,skiBags:0,currency:"EUR"};
+const now=new Date("2026-12-06T12:00:00Z");
+const query=buildGlobalIntuiQuery(input,from,to,null,now)!;
+const order="https://en.intui.travel/order/private/opaque";
+const partner="https://intui.tpk.lv/test-only";
+const row={info:{productid:"one",vehicle_type:"private",perperson:false,maxpax:"4",luggage:3,vehicle_class:"Standard",type_vehicle:"Sedan",intuiUrlOrderSingle:order},pricing:{allprice:{EUR:45}}};
+const body={status:"ok",response:{route:{travelling:[{...row,info:{...row.info,luggage:0}},row]}}};
+describe("Intui global query and partner links",()=>{
+  it("rejects unsupported currencies, extras, wrong times and same locations without rounding",()=>{
+    expect(query).toMatchObject({adults:2,arrivalDateTime:"2027-01-05T14:05:00",currency:"EUR",gpsLatR:51.5,gpsLngEnd:-0.45});
+    for(const change of [{time:"14:03"},{currency:"GBP" as const},{children:1},{skiBags:1},{date:"2026-12-01"}])expect(buildGlobalIntuiQuery({...input,...change},from,to,null,now)).toBeNull();
+    expect(buildGlobalIntuiQuery(input,from,from,null,now)).toBeNull();
+  });
+  it("matches only the exact normalized original row and does not leak order URLs into normal offers",()=>{
+    const result=normalizeIntuiOffers(body,query,{searchRef:"test",retrievedAt:now.toISOString(),passengers:2,luggage:2});
+    expect(result.offers).toHaveLength(1);
+    expect(JSON.stringify(result)).not.toContain(order);
+    expect(extractIntuiBookingCandidates(body,result.offers,"test-key").map(x=>x.orderUrl)).toEqual([order]);
+    expect(extractIntuiBookingCandidates(body,[{...result.offers[0]!,providerOfferId:"wrong"}],"test-key")).toEqual([]);
+    expect(extractIntuiBookingCandidates(body,result.offers,"opaque")).toEqual([]);
+  });
+  it("rejects arbitrary redirect hosts, credentials and insecure links",()=>{
+    for(const u of ["http://en.intui.travel/order","https://en.intui.travel.evil.test/order","https://x@en.intui.travel/order","https://en.intui.travel/","https://en.intui.travel/api/key"])expect(validIntuiOrderUrl(u)).toBeNull();
+    expect(validIntuiPartnerUrl("https://intui.tpk.lv.evil.test/test")).toBeNull();
+  });
+  it("converts only exact full URLs under the approved project and marker",async()=>{
+    const fake=vi.fn(async()=>Response.json({code:"success",result:{trs:612294,marker:123,links:[{url:order,code:"success",partner_url:partner}]}}));
+    expect(await createIntuiPartnerLinks([order],{marker:"123",token:"mock-secret",fetchImpl:fake})).toEqual(new Map([[order,partner]]));
+    const [url,init]=fake.mock.calls[0] as unknown as [string,RequestInit];
+    expect(url).toBe("https://api.travelpayouts.com/links/v1/create");
+    expect(init.redirect).toBe("manual");
+    expect(JSON.parse(String(init.body))).toEqual({trs:612294,marker:123,shorten:true,links:[{url:order,sub_id:"arf_search"}]});
+    const wrong=vi.fn(async()=>Response.json({code:"success",result:{trs:42,marker:123,links:[{url:order,code:"success",partner_url:partner}]}}));
+    expect((await createIntuiPartnerLinks([order],{marker:"123",token:"mock-secret",fetchImpl:wrong})).size).toBe(0);
+    fake.mockClear();
+    expect((await createIntuiPartnerLinks([order],{marker:"123",token:undefined,fetchImpl:fake})).size).toBe(0);
+    expect(fake).not.toHaveBeenCalled();
+  });
+});

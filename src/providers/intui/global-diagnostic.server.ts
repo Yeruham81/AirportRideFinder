@@ -1,0 +1,46 @@
+import { resolveGlobalRecord, searchGeoapify, type GlobalSelectionIdentity } from "@/search/global-record.server";
+import { matchAirportTimeZone, type GlobalQuoteInput } from "@/providers/gettransfer/global-query";
+import { buildGlobalIntuiQuery } from "./global-query";
+import { fetchIntuiGetAvailCar } from "./client.server";
+import type { IntuiBookingCandidate } from "./booking-candidates.server";
+import { createIntuiPartnerLinks } from "./travelpayouts-links.server";
+
+// Call only from an authenticated, rate-limited diagnostic. No public adapter
+// or raw order URL is returned. Conversion is separately opted in.
+export async function getGlobalIntuiDiagnostic(input:GlobalQuoteInput&{from:GlobalSelectionIdentity;to:GlobalSelectionIdentity}){
+  const [from,to]=await Promise.all([resolveGlobalRecord(input.from),resolveGlobalRecord(input.to)]);
+  if(from.kind==="error"||to.kind==="error")return {kind:"invalid_selection" as const};
+  let airportZone:string|null=null;
+  if(from.kind==="airport"){
+    const answer=await searchGeoapify({query:from.place.name,mode:"forward",countryBias:from.place.countryCode});
+    if(answer.kind==="ok")airportZone=matchAirportTimeZone(from.place,answer.places);
+  }
+  const query=buildGlobalIntuiQuery(input,from,to,airportZone);
+  if(!query)return {kind:"unsupported" as const};
+  let candidates:IntuiBookingCandidate[]=[];
+  const requestedAt=Date.now();
+  const result=await fetchIntuiGetAvailCar(query,{
+    timeoutMs:12000,normalization:{searchRef:crypto.randomUUID(),retrievedAt:new Date(requestedAt).toISOString(),passengers:input.adults,luggage:input.luggage},
+    onBookingCandidates:rows=>{candidates=rows;},
+  });
+  if(result.status==="no_offers")return {kind:"no_offers" as const};
+  if(result.status!=="ok")return {kind:"error" as const,code:result.status};
+  // Diagnostic only: at most 10 distinct order URLs; select cheapest verified
+  // rows with links, and never convert a raw user-supplied destination URL.
+  const ordered=[...candidates].sort((a,b)=>a.offer.price.quotedPrice.minor-b.offer.price.quotedPrice.minor);
+  const urls=[...new Set(ordered.map(c=>c.orderUrl))].slice(0,10);
+  const linked=process.env["ARF_INTUI_TP_LINK_DIAGNOSTIC_ENABLED"]==="true"
+    ?await createIntuiPartnerLinks(urls,{token:process.env["TRAVELPAYOUTS_API_TOKEN"],marker:process.env["TRAVELPAYOUTS_MARKER"]})
+    :new Map<string,string>();
+  return {kind:"ok" as const,offers:result.offers.map(o=>({
+    category:o.category,label:o.providerVehicleLabel,price:o.price.quotedPrice,
+    maxPassengers:o.maxPassengers,maxLuggage:o.maxLuggage,cancellation:o.cancellation,
+    fees:o.price.taxesAndFees,actionable:false as const,
+  })),candidateCount:candidates.length,convertedCount:linked.size,
+  // The documented 24h is URL lifetime, not a confirmed price guarantee.
+  // Do not expose raw order links or treat link conversion as attribution proof.
+  linkChecks:ordered.filter(c=>linked.has(c.orderUrl)).slice(0,10).map(c=>({
+    category:c.offer.category,price:c.offer.price.quotedPrice,
+    partnerUrl:linked.get(c.orderUrl)!,linkExpiresAt:requestedAt+24*3600000,
+  }))};
+}

@@ -7,6 +7,10 @@ export interface LiveSearchParams {
   to?: string | undefined;
   fromq?: string | undefined;
   toq?: string | undefined;
+  frommode?: string | undefined;
+  tomode?: string | undefined;
+  frombias?: string | undefined;
+  tobias?: string | undefined;
   date?: string | undefined;
   time?: string | undefined;
   tz?: string | undefined;
@@ -35,6 +39,10 @@ const strings = [
   "to",
   "fromq",
   "toq",
+  "frommode",
+  "tomode",
+  "frombias",
+  "tobias",
   "date",
   "time",
   "tz",
@@ -63,7 +71,7 @@ export function parseLiveSearchParams(raw: Record<string, unknown>): LiveSearchP
     const value = raw[name];
     if (
       typeof value === "string" &&
-      value.length <= 160 &&
+      value.length <= ((name === "from" || name === "to") && value.startsWith("geoapify|") ? 524 : 160) &&
       value.length > 0 &&
       ![...value].some((c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127)
     )
@@ -91,6 +99,10 @@ export function liveSearchKey(params: LiveSearchParams): string {
     params.to,
     params.fromq,
     params.toq,
+    params.frommode,
+    params.tomode,
+    params.frombias,
+    params.tobias,
     params.date,
     params.time,
     params.tz,
@@ -112,6 +124,10 @@ export function liveSearchParams(request: LiveSearchRequest): LiveSearchParams {
     to: request.to.id,
     fromq: request.from.searchQuery,
     toq: request.to.searchQuery,
+    ...(request.from.global?.mode ? { frommode: request.from.global.mode } : {}),
+    ...(request.to.global?.mode ? { tomode: request.to.global.mode } : {}),
+    ...(request.from.global?.countryBias ? { frombias: request.from.global.countryBias } : {}),
+    ...(request.to.global?.countryBias ? { tobias: request.to.global.countryBias } : {}),
     date: request.date,
     time: request.time,
     tz: request.timeZone,
