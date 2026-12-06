@@ -8,9 +8,10 @@ import { createIntuiPartnerLinks } from "./travelpayouts-links.server";
 
 // Call only from an authenticated, rate-limited diagnostic. No public adapter
 // or raw order URL is returned. Conversion is separately opted in.
-export async function getGlobalIntuiDiagnostic(input:GlobalQuoteInput&{from:GlobalSelectionIdentity;to:GlobalSelectionIdentity}){
+export async function getGlobalIntuiDiagnostic(input:GlobalQuoteInput&{from:GlobalSelectionIdentity;to:GlobalSelectionIdentity;requestMode?:"GEO"|"IG"|undefined}){
   const [from,to]=await Promise.all([resolveGlobalRecord(input.from),resolveGlobalRecord(input.to)]);
   if(from.kind==="error"||to.kind==="error")return {kind:"invalid_selection" as const};
+  if(input.requestMode==="IG"&&from.kind!=="airport")return {kind:"error" as const,code:"ig_requires_catalog_airport"};
   let airportZone:string|null=null;
   if(from.kind==="airport"){
     const answer=await lookupManagedCoordinateTimeZone(from.place.coords);
@@ -26,6 +27,7 @@ export async function getGlobalIntuiDiagnostic(input:GlobalQuoteInput&{from:Glob
   const requestedAt=Date.now();
   const result=await fetchIntuiGetAvailCar(query,{
     includeResponseShape:true,
+    requestMode:input.requestMode??"GEO",
     ...(from.kind==="airport"?{expectedAirportIata:from.place.iata}:{}),
     timeoutMs:12000,normalization:{searchRef:crypto.randomUUID(),retrievedAt:new Date(requestedAt).toISOString(),passengers:input.adults,luggage:input.luggage},
     onBookingCandidates:(rows,diagnostics)=>{candidates=rows;linkDiagnostics=diagnostics;},
