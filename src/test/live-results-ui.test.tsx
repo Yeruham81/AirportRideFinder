@@ -50,6 +50,25 @@ describe("Public live results", () => {
     expect(onChange).toHaveBeenCalledWith({ sort: "price_desc" });
     expect(onRefresh).not.toHaveBeenCalled();
   });
+  it("renders starting prices inline, counts them separately and preserves capacity uncertainty",async()=>{
+    const r={...response(),startingPrices:{status:"ok" as const,offers:[{type:"economy",label:"Economy",category:"economy_sedan" as const,price:{currency:"EUR",minor:1500},priceSource:"min" as const}]}};
+    const vm=buildLiveViewModel(r,parseLiveFilters({}));
+    const {rerender}=render(<LiveResults vm={vm} onChange={vi.fn()} onRefresh={vi.fn()}/>);
+    expect(screen.getByRole("heading",{name:"5 offers"})).toBeInTheDocument();
+    expect(screen.getByTestId("gettransfer-starting-price")).toHaveTextContent("From €15");
+    expect(screen.getByTestId("gettransfer-starting-price")).toHaveTextContent("Passenger capacity not confirmed");
+    expect(screen.getByTestId("gettransfer-starting-price")).toHaveTextContent("Luggage capacity not confirmed");
+    expect(screen.getByRole("link",{name:"Check price on GetTransfer"})).toHaveAttribute("href","https://gettransfer.tpk.lv/plVWB2Uz");
+    expect(document.querySelector("#live-economy_sedan article")).toHaveAttribute("data-provider","gettransfer");
+    expect(screen.getAllByTestId("live-offer")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button",{name:"Show 3 more economy car options"}));
+    expect(screen.getAllByTestId("live-offer")).toHaveLength(5);
+    rerender(<LiveResults vm={buildLiveViewModel(r,parseLiveFilters({minpax:1}))} onChange={vi.fn()} onRefresh={vi.fn()}/>);
+    expect(screen.queryByTestId("gettransfer-starting-price")).not.toBeInTheDocument();
+    rerender(<LiveResults vm={buildLiveViewModel({...r,results:[]},parseLiveFilters({provider:"gettransfer"}))} onChange={vi.fn()} onRefresh={vi.fn()}/>);
+    expect(screen.queryByText("No offers for this journey")).not.toBeInTheDocument();
+    expect(screen.getByTestId("gettransfer-starting-price")).toBeInTheDocument();
+  });
   it("requires refresh after local expiry and never opens a stale supplier link", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2031-01-01T12:00:00Z"));

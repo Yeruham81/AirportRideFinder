@@ -106,6 +106,11 @@ describe("Public homepage to real-data comparison", () => {
     expect(router.state.location.search).not.toHaveProperty("fromq");
     fireEvent.change(screen.getByLabelText("Provider",{selector:"select"}),{target:{value:"intui"}});
     await screen.findByRole("heading",{name:"1 offer"});
+    expect(screen.queryByTestId("gettransfer-starting-price")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Provider",{selector:"select"}),{target:{value:"gettransfer"}});
+    await screen.findByRole("heading",{name:"0 offers"});
+    expect(screen.getByTestId("gettransfer-starting-price")).toBeInTheDocument();
+    expect(screen.queryByTestId("live-offer")).not.toBeInTheDocument();
     expect(mocks.comparison).toHaveBeenCalledOnce();
     cleanup();
     const reloaded=makeRouter(path);

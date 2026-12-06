@@ -1,3 +1,4 @@
+import type { StartingPrice } from "@/providers/gettransfer/starting-prices";
 import { moneyFromDecimal } from "@/domain/money";
 import {
   livePassengerCount,
@@ -8,6 +9,8 @@ import {
 import { CATEGORY_ORDER, CATEGORY_LABEL } from "@/domain/vehicle-taxonomy";
 import type { LiveSearchParams } from "./live-validation";
 
+export type FilterProviderId=ComparisonProviderId|"gettransfer";
+export type ComparisonRow={kind:"quote";id:string;price:LiveOffer["price"];offer:LiveOffer}|{kind:"starting";id:string;price:StartingPrice["price"];offer:StartingPrice};
 export interface LiveFilters {
   category: string;
   provider: string;
@@ -22,7 +25,7 @@ export function parseLiveFilters(params: LiveSearchParams): LiveFilters {
     category: CATEGORY_ORDER.includes(params.cat as (typeof CATEGORY_ORDER)[number])
       ? params.cat!
       : "all",
-    provider: ["transferise", "alps2alps", "intui"].includes(params.provider ?? "")
+    provider: ["transferise", "alps2alps", "intui", "gettransfer"].includes(params.provider ?? "")
       ? params.provider!
       : "all",
     sort: params.sort === "price_desc" ? "price_desc" : "price_asc",
@@ -46,6 +49,7 @@ export function buildLiveViewModel(response: LiveSearchResponse, filters: LiveFi
   const offers = response.results
     .flatMap((r) => r.offers)
     .filter((o) => o.price.currency === response.request.currency);
+  const starting=response.startingPrices?.status==="ok"?response.startingPrices.offers.filter(o=>o.price.currency===response.request.currency&&Number.isSafeInteger(o.price.minor)&&o.price.minor>0&&CATEGORY_ORDER.includes(o.category)):[];
   const min = bound(filters.min, response.request.currency),
     max = bound(filters.max, response.request.currency);
   const priceError =
@@ -69,19 +73,32 @@ export function buildLiveViewModel(response: LiveSearchResponse, filters: LiveFi
       (a.price.minor - b.price.minor) * (filters.sort === "price_desc" ? -1 : 1) ||
       a.id.localeCompare(b.id),
   );
+  const startingFiltered=starting.filter(o=>!priceError&&filters.minPassengers===0&&filters.minBags===0&&
+    (filters.category==="all"||filters.category===o.category)&&
+    (filters.provider==="all"||filters.provider==="gettransfer")&&
+    (min===null||o.price.minor>=min)&&(max===null||o.price.minor<=max));
   const sections = CATEGORY_ORDER.flatMap((category) => {
     const grouped = ordered.filter((o) => o.category === category);
-    return grouped.length
+    const provisional=startingFiltered.filter(o=>o.category===category);
+    const rows:ComparisonRow[]=[...grouped.map(offer=>({kind:"quote" as const,id:offer.id,price:offer.price,offer})),
+      ...provisional.map(offer=>({kind:"starting" as const,id:"gettransfer:"+offer.type,price:offer.price,offer}))];
+    rows.sort((a,b)=>(a.price.minor-b.price.minor)*(filters.sort==="price_desc"?-1:1)||a.id.localeCompare(b.id));
+    return rows.length
       ? [
           {
             category,
             label: category === "unclassified" ? "Other vehicle types" : CATEGORY_LABEL[category],
             offers: grouped,
+            startingCount:provisional.length,
+            rows,
           },
         ]
       : [];
   });
   const failed = response.results.filter((r) => r.status === "error" || r.status === "timeout");
+  const gtFailed=response.startingPrices?.status==="error"||response.startingPrices?.status==="timeout"||response.startingPrices?.status==="rate_limited";
+  const failedCount=failed.length+Number(gtFailed);
+  const providerCount=response.results.length+Number(!!response.startingPrices&&response.startingPrices.status!=="disabled");
   return {
     request: response.request,
     filters,
@@ -89,26 +106,30 @@ export function buildLiveViewModel(response: LiveSearchResponse, filters: LiveFi
     offers: ordered,
     total: offers.length,
     count: filtered.length,
+    startingCount:startingFiltered.length,
+    startingTotal:starting.length,
     categories: CATEGORY_ORDER.flatMap((value) => {
       const count = offers.filter((o) => o.category === value).length;
-      return count
+      const startingCount=starting.filter(o=>o.category===value).length;
+      return count||startingCount
         ? [
             {
               value,
               label: value === "unclassified" ? "Other vehicle types" : CATEGORY_LABEL[value],
               count,
+              startingCount,
             },
           ]
         : [];
     }),
-    providers: [...new Set(offers.map((o) => o.providerId))] as ComparisonProviderId[],
+    providers: [...new Set<FilterProviderId>([...offers.map(o=>o.providerId),...(starting.length?["gettransfer" as const]:[])])],
     results: response.results,
     startingPrices:response.startingPrices,
     failed,
-    partial: failed.length > 0 && failed.length < response.results.length,
+    partial: failedCount > 0 && failedCount < providerCount,
     priceError,
-    allFailed: response.results.length > 0 && failed.length === response.results.length,
-    empty: offers.length === 0 ? "no_offers" : filtered.length === 0 ? "filters" : null,
+    allFailed: providerCount > 0 && failedCount === providerCount,
+    empty: offers.length+starting.length === 0 ? "no_offers" : filtered.length+startingFiltered.length === 0 ? "filters" : null,
   };
 }
 export type LiveViewModel = ReturnType<typeof buildLiveViewModel>;

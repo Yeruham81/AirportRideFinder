@@ -34,3 +34,13 @@ rows with validated, expiring partner links. GetTransfer starting prices
 appear automatically in a separate provisional section (stage 3 will fold
 them into the category UI). No new public flags enabled. Only verified
 vehicle quote counts enter offer_count, not starting prices.
+
+## Stage 3 — unified category presentation
+Keep GetTransfer starting prices a separate discriminated row type, never a
+LiveOffer. Sort by displayed amount within each category, with at most three
+rows before expansion. Distinguish counts at heading/category level, include
+GetTransfer in provider/category filters, apply price bounds to displayed
+amount only, and hide all starting prices under any explicit capacity filter.
+Starting-price-only responses are valid, not an empty result. Fixed affiliate
+link and explicit From/capacity/final-price labels remain unchanged. No extra
+supplier calls when sorting or filtering. Feature flags stay off.
