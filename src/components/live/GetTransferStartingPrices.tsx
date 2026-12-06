@@ -1,56 +1,34 @@
-import { useState } from "react";
-import { ArrowUpRight } from "lucide-react";
-import type { LiveLocation, LiveSearchRequest } from "@/domain/live";
+import { ArrowUpRight,Briefcase,CarFront,UsersRound } from "lucide-react";
 import { formatMoney } from "@/domain/money";
 import { PARTNER_LINKS } from "@/providers/affiliate-links";
-import { searchGetTransferStartingPrices, type StartingPriceResult } from "@/search/gettransfer-starting.functions";
+import type { StartingPrice } from "@/providers/gettransfer/starting-prices";
 import { trackTransferEvent } from "@/lib/analytics";
 
-function identity(p:LiveLocation) {
-  if (!p.global) return null;
-  return {id:p.id,query:p.searchQuery,mode:p.global.mode ?? "autocomplete" as const,
-    ...(p.global.countryBias ? {countryBias:p.global.countryBias} : {})};
-}
-// Explicit visitor action only. This separate panel is keyed by committed
-// route in SearchPage; no provider data is retained across searches.
-export function GetTransferStartingPrices({request}:{request:LiveSearchRequest}) {
-  const [state,setState] = useState<StartingPriceResult | null>(null);
-  const [busy,setBusy] = useState(false);
-  const from=identity(request.from),to=identity(request.to);
-  if (!from || !to || request.childSeats || request.boosters || request.skiBags) return null;
-  async function load() {
-    if (busy || !from || !to) return;
-    setState(null);
-    setBusy(true);
-    try {
-      setState(await searchGetTransferStartingPrices({data:{
-        from,to,date:request.date,time:request.time,adults:request.adults,
-        children:request.children,infants:request.infants,childSeats:request.childSeats,
-        boosters:request.boosters,luggage:request.luggage,skiBags:request.skiBags,currency:request.currency,
-      }}));
-    } catch { setState({kind:"error",code:"unavailable"}); }
-    finally { setBusy(false); }
-  }
-  return <section aria-label="GetTransfer starting prices" className="space-y-3 rounded-xl border bg-card p-4 sm:p-5">
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <h2 className="font-display text-lg font-bold">GetTransfer starting prices</h2>
-      <button type="button" disabled={busy} onClick={()=>void load()} className="rounded-lg border px-3 py-2 text-sm font-semibold text-primary disabled:opacity-50">
-        {busy ? "Checking prices…" : state ? "Refresh starting prices" : "Check starting prices"}
-      </button>
-    </div>
-    <p className="text-sm text-muted-foreground">Starting prices only. Enter your trip details on GetTransfer to confirm the final price and luggage capacity.</p>
-    {state?.kind==="error" && <p role="status" className="text-sm text-muted-foreground">Starting prices are unavailable for this journey.</p>}
-    {state?.kind==="ok" && !state.prices.length && <p role="status" className="text-sm text-muted-foreground">No starting prices for this journey.</p>}
-    {state?.kind==="ok" && [...state.prices].sort((a,b)=>a.price.minor-b.price.minor).map(p=><article key={p.type} data-testid="gettransfer-starting-price" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3">
-      <div><h3 className="font-semibold">{p.label}</h3><p className="text-xs text-muted-foreground">Passenger and luggage capacity not confirmed</p></div>
-      <div className="flex items-center gap-4">
-        <p className="font-display font-bold">From {formatMoney(p.price)}</p>
-        <a href={PARTNER_LINKS.gettransfer} target="_blank" rel="sponsored noopener noreferrer" referrerPolicy="no-referrer"
-           className="inline-flex items-center gap-1 rounded-lg border px-3 py-2 text-sm font-semibold text-primary"
-           onClick={()=>trackTransferEvent({name:"provider_click",data:{provider:"gettransfer",vehicle_category:p.category,currency:p.price.currency}})}>
-          Check price <ArrowUpRight className="size-4" aria-hidden/>
-        </a>
+// Same layout as vehicle quote rows, but a distinct type and referral path.
+// No implied vehicle, capacity, exact itinerary or confirmed final price.
+export function GetTransferStartingPriceRow({price:p}:{price:StartingPrice}) {
+  return <article data-testid="gettransfer-starting-price" data-provider="gettransfer" className="rounded-xl border bg-card p-4 shadow-card sm:p-5">
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_auto] lg:items-center">
+      <div className="flex min-w-0 items-center gap-3">
+        <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl bg-teal-soft text-teal"><CarFront className="size-5" aria-hidden/></span>
+        <div className="min-w-0"><h3 className="font-display font-bold">{p.label}</h3><p className="mt-1 text-sm font-semibold text-primary">GetTransfer</p></div>
       </div>
-    </article>)}
-  </section>;
+      <div className="space-y-1 text-sm text-muted-foreground">
+        <p className="flex items-center gap-2"><UsersRound className="size-4 shrink-0" aria-hidden/>Passenger capacity not confirmed</p>
+        <p className="flex items-center gap-2"><Briefcase className="size-4 shrink-0" aria-hidden/>Luggage capacity not confirmed</p>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 lg:flex-col lg:items-end">
+        <div className="lg:text-right"><p className="font-display text-3xl font-extrabold tabular-nums"><span className="text-base font-semibold">From </span>{formatMoney(p.price)}</p>
+          <p className="text-xs text-muted-foreground">{p.price.currency} · starting price · one way</p></div>
+        <div className="flex flex-col gap-1">
+          <a href={PARTNER_LINKS.gettransfer} target="_blank" rel="sponsored noopener noreferrer" referrerPolicy="no-referrer"
+             className="inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-4 text-sm font-bold text-primary"
+             onClick={()=>trackTransferEvent({name:"provider_click",data:{provider:"gettransfer",vehicle_category:p.category,currency:p.price.currency}})}>
+            Check price on GetTransfer <ArrowUpRight className="size-4" aria-hidden/>
+          </a>
+          <p className="text-center text-[11px] text-muted-foreground">Enter trip details to confirm final price</p>
+        </div>
+      </div>
+    </div>
+  </article>;
 }

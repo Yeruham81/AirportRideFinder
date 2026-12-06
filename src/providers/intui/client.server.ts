@@ -9,7 +9,7 @@
  * The documentation labels the search method GET but the concrete PHP example
  * sends JSON via POST with "apikey" in the body; this client follows that example.
  */
-import { parseIntuiResponse, inspectIntuiEnvelope, summarizeIntuiResponseShape, selectIntuiAirportGroup, hasVerifiedIntuiAirportGroup, type IntuiAirportGroupSelection, type IntuiResponseShape, type IntuiEnvelopeFailure, type IntuiParseResult } from "./response";
+import { parseIntuiResponse, inspectIntuiEnvelope, summarizeIntuiResponseShape, selectIntuiAirportGroup, inspectIntuiComparisonEnvelope, hasVerifiedIntuiAirportGroup, type IntuiAirportGroupSelection, type IntuiResponseShape, type IntuiEnvelopeFailure, type IntuiParseResult } from "./response";
 import {buildIntuiIgWireRequest,type IntuiGeoRequest} from "./request";
 import { normalizeIntuiOffers, type IntuiNormalizationContext } from "./normalize";
 import { extractIntuiBookingCandidates, emptyBookingLinkDiagnostics, type BookingLinkDiagnostics, type IntuiBookingCandidate } from "./booking-candidates.server";
@@ -48,6 +48,7 @@ export async function fetchIntuiGetAvailCar(
     /** Independently resolved server-side IATA; not user-supplied response metadata. */
     expectedAirportIata?:string;
     requestMode?:"GEO"|"IG";
+    strictComparison?:boolean;
     onBookingCandidates?: (candidates: IntuiBookingCandidate[], diagnostics: BookingLinkDiagnostics) => void;
   } = {},
 ): Promise<IntuiTransportResult> {
@@ -65,6 +66,7 @@ export async function fetchIntuiGetAvailCar(
     [request.gpsLngR, request.gpsLngEnd].some((n) => !Number.isFinite(n) || Math.abs(n) > 180)
   ) return { status: "wrong_params" };
 
+  if(options.strictComparison&&options.requestMode==="IG")return {status:"wrong_params"};
   const wire=options.requestMode==="IG"?buildIntuiIgWireRequest(request,options.expectedAirportIata):request;
   if(!wire)return {status:"wrong_params"};
 
@@ -126,7 +128,11 @@ export async function fetchIntuiGetAvailCar(
     } catch {
       return { status: "malformed_response",reason:"invalid_json" };
     }
-    const selection=selectIntuiAirportGroup(body,options.expectedAirportIata);
+    if(options.strictComparison&&(body as Record<string,unknown>|null)?.["status"]==="ok"){
+      const envelope=inspectIntuiComparisonEnvelope(body,options.expectedAirportIata);
+      if(envelope.kind==="error")return {status:"malformed_response",reason:envelope.reason};
+    }
+    const selection=options.strictComparison?{body,selection:undefined}:selectIntuiAirportGroup(body,options.expectedAirportIata);
     body=selection.body;
     const parsed = parseIntuiResponse(body, request);
     if (parsed.status === "authorization_error") return { status: "unauthorized" };

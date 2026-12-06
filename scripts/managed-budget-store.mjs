@@ -6,7 +6,7 @@ import { isAbsolute, join, resolve, sep } from "node:path";
 
 const MAX_ROWS = 4096;
 const MAX_PAGES = 4096;
-const KEY = /^(?:public:global|geocode:minute|geocode:hour|geocode:lookup|gettransfer:minute|gettransfer:hour|preview:login:global|preview:(?:search|autocomplete):global|public:(?:places|quote):[a-f0-9]{64}|preview:(?:search|autocomplete):[a-f0-9]{64})$/;
+const KEY = /^(?:public:global|geocode:minute|geocode:hour|geocode:lookup|gettransfer:minute|gettransfer:hour|intui:minute|intui:hour|preview:login:global|preview:(?:search|autocomplete):global|public:(?:places|quote):[a-f0-9]{64}|preview:(?:search|autocomplete):[a-f0-9]{64})$/;
 
 function budgetFailure(reason) {
   return Object.assign(new Error("Budget storage unavailable"), { arfBudgetReason: reason });
@@ -157,5 +157,12 @@ export function getTransferBudgetRules() {
   return [
     {key:"gettransfer:minute",max:3,cost:1,windowMs:60000},
     {key:"gettransfer:hour",max:30,cost:1,windowMs:3600000},
+  ];
+}
+
+export function intuiBudgetRules() {
+  return [
+    {key:"intui:minute",max:3,cost:1,windowMs:60000},
+    {key:"intui:hour",max:30,cost:1,windowMs:3600000},
   ];
 }

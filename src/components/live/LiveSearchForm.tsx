@@ -6,6 +6,7 @@ import { defaultPickupDate, todayInTimeZone } from "@/domain/time";
 import { TransferiseLocationAutocomplete } from "@/components/transferise/TransferiseLocationAutocomplete";
 import { transferisePickupZoneOptions } from "@/providers/transferise/locations";
 import { loadLiveAlpsCatalog, searchLiveLocations } from "@/search/live-locations";
+import { commitGlobalSearch } from "@/search/global-search-intent";
 import { quoteReadyLocation, searchGlobalSuggestions, searchLocalAirports } from "@/search/global-location-ui";
 import {
   buildLiveRequest,
@@ -73,7 +74,8 @@ export function LiveSearchForm({
   const destinationEarly = useCallback((query: string) => searchLocalAirports(query, from?.global?.countryCode), [from?.global?.countryCode]);
   const pickupFallback = useCallback((query: string) => searchGlobalSuggestions(query, availability.providers, to?.global?.countryCode, "forward"), [availability.providers, to?.global?.countryCode]);
   const destinationFallback = useCallback((query: string) => searchGlobalSuggestions(query, availability.providers, from?.global?.countryCode, "forward"), [availability.providers, from?.global?.countryCode]);
-  const note = (place: LiveLocation) => place.global && !globalQuotes ? "Location preview — quotes not enabled" : null;
+  const note = (place: LiveLocation) => place.global && !globalQuotes ? "Location preview — quotes not enabled" :
+    globalQuotes&&(availability.intuiComparison||availability.getTransferStartingPrices)&&!place.global?"Limited provider coverage":null;
   const hasPreviewSelection = !globalQuotes && (!!from?.global || !!to?.global);
   function edit() {
     edited.current = true;
@@ -109,7 +111,8 @@ export function LiveSearchForm({
     setBusy(true);
     setFeedback(null);
     try {
-      await navigate({ to: "/search", search: liveSearchParams(built.request) });
+      const params=liveSearchParams(built.request);
+      await navigate({ to: "/search", search: from.global||to.global?commitGlobalSearch(params):params });
     } catch {
       setFeedback("The search could not be opened. Please try again.");
     } finally {

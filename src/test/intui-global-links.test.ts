@@ -1,6 +1,7 @@
 import {describe,it,expect,vi} from "vitest";
 import {createIntuiPartnerLinks,validIntuiPartnerUrl} from "@/providers/intui/travelpayouts-links.server";
 import {extractIntuiBookingCandidates,validIntuiOrderUrl,emptyBookingLinkDiagnostics} from "@/providers/intui/booking-candidates.server";
+import {chooseIntuiComparisonCandidates,linkedIntuiComparisonOffers,INTUI_COMPARISON_MAX_AGE_MS} from "@/providers/intui/comparison-offers";
 import {normalizeIntuiOffers} from "@/providers/intui/normalize";
 import {buildGlobalIntuiQuery} from "@/providers/intui/global-query";
 import type {GlobalLocation} from "@/domain/global-location";
@@ -47,6 +48,22 @@ describe("Intui global query and partner links",()=>{
     const ambiguous={status:"ok",response:{...fixture.response,d:{LocationInfo:{},travelling:rows}}};
     expect(normalizeIntuiOffers(ambiguous,query,{searchRef:"ambiguous",retrievedAt:now.toISOString(),passengers:2,luggage:2}).status).toBe("malformed_response");
     expect(extractIntuiBookingCandidates(ambiguous,result.offers,"test-key")).toEqual([]);
+  });
+  it("bounds public conversion to ten unique links while preserving vehicle categories",()=>{
+    const rows=Array.from({length:12},(_,i)=>({...row,info:{...row.info,productid:"sedan-"+i,intuiUrlOrderSingle:order+"-"+i},pricing:{allprice:{EUR:40+i}}}));
+    rows.push({...row,info:{...row.info,productid:"minivan",type_vehicle:"Minivan",intuiUrlOrderSingle:order+"-van"},pricing:{allprice:{EUR:99}}});
+    const fixture={status:"ok",response:{route:{LocationInfo:{},travelling:rows}}};
+    const normalized=normalizeIntuiOffers(fixture,query,{searchRef:"public",retrievedAt:now.toISOString(),passengers:2,luggage:2});
+    const candidates=extractIntuiBookingCandidates(fixture,normalized.offers,"test-key");
+    const chosen=chooseIntuiComparisonCandidates(candidates);
+    expect(chosen).toHaveLength(10);
+    expect(chosen.map(c=>c.offer.category)).toContain("minivan");
+    const first=chosen[0]!;
+    const result=linkedIntuiComparisonOffers(chosen,new Map([[first.orderUrl,partner]]),now.getTime(),2);
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({providerId:"intui",bookingUrl:partner,confirmedBags:2,expiresAt:now.getTime()+INTUI_COMPARISON_MAX_AGE_MS});
+    expect(JSON.stringify(result)).not.toContain(order);
+    expect(linkedIntuiComparisonOffers(chosen,new Map(),now.getTime(),2)).toEqual([]);
   });
   it("matches only the exact normalized original row and does not leak order URLs into normal offers",()=>{
     const result=normalizeIntuiOffers(body,query,{searchRef:"test",retrievedAt:now.toISOString(),passengers:2,luggage:2});

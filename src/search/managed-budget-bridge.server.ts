@@ -1,4 +1,5 @@
 type Bridge = {
+  intuiBudget?(now:number):boolean;
   getTransferBudget?(now:number):boolean;
   geocodeBudget?(now: number): boolean;
   geocodeLookupBudget?(now: number): boolean;
@@ -43,5 +44,10 @@ export function consumeManagedGeocodeLookupBudget(now = Date.now()): boolean {
 
 export function consumeManagedGetTransferBudget(now=Date.now()):boolean {
   try { return bridge()?.getTransferBudget?.(now) === true; }
+  catch { return false; }
+}
+
+export function consumeManagedIntuiBudget(now=Date.now()):boolean {
+  try { return bridge()?.intuiBudget?.(now) === true; }
   catch { return false; }
 }

@@ -1,15 +1,18 @@
 import { useEffect, useState } from "react";
 import { trackTransferEvent } from "@/lib/analytics";
 import { ArrowUpRight, Briefcase, CarFront, SlidersHorizontal, UsersRound } from "lucide-react";
+import { GetTransferStartingPriceRow } from "./GetTransferStartingPrices";
 import type { LiveOffer } from "@/domain/live";
 import { livePassengerCount, liveProviderName } from "@/domain/live";
 import { formatMoney } from "@/domain/money";
 import { CATEGORY_LABEL } from "@/domain/vehicle-taxonomy";
 import { resolveBookingLink } from "@/redirect/redirect";
 import type { LiveSearchParams } from "@/search/live-validation";
-import type { LiveViewModel } from "@/search/live-view-model";
+import type { LiveViewModel,FilterProviderId } from "@/search/live-view-model";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
+const providerLabel=(id:FilterProviderId)=>id==="gettransfer"?"GetTransfer":liveProviderName(id);
+function categoryCount(quotes:number,starting:number){return starting?quotes+" offers + "+starting+" starting "+(starting===1?"price":"prices"):String(quotes);}
 const control = "mt-1 block h-10 w-full rounded-lg border border-input bg-white px-3 text-sm";
 function LiveBookingButton({ offer, onRefresh }: { offer: LiveOffer; onRefresh: () => void }) {
   const [url, setUrl] = useState<string | null>(null);
@@ -27,7 +30,9 @@ function LiveBookingButton({ offer, onRefresh }: { offer: LiveOffer; onRefresh: 
             bookingUrl: offer.bookingUrl,
             quotedAt: offer.quotedAt,
           }
-        : {
+        : offer.providerId==="intui"
+          ? {source:"intui_live" as const,providerId:"intui" as const,actionable:true,bookingUrl:offer.bookingUrl,quotedAt:offer.quotedAt,expiresAt:offer.expiresAt}
+          : {
             source: "public_live" as const,
             providerId: "alps2alps" as const,
             actionable: true,
@@ -131,7 +136,7 @@ function LiveOfferRow({ offer, onRefresh }: { offer: LiveOffer; onRefresh: () =>
           <div className="flex flex-col gap-1">
             <LiveBookingButton offer={offer} onRefresh={onRefresh} />
             <p className="text-center text-[11px] text-muted-foreground">
-              {offer.bookingScope === "route"
+              {offer.providerId==="intui"?"Confirm exact address, time and final price":offer.bookingScope === "route"
                 ? "Choose your vehicle on the provider’s site"
                 : "Book on the provider’s site"}
             </p>
@@ -166,7 +171,7 @@ function LiveFilterPanel({
           )}
           {vm.categories.map((c) => (
             <option key={c.value} value={c.value}>
-              {c.label} ({c.count})
+              {c.label} ({categoryCount(c.count,c.startingCount)})
             </option>
           ))}
         </select>
@@ -180,14 +185,14 @@ function LiveFilterPanel({
         >
           <option value="all">All providers</option>
           {f.provider !== "all" &&
-            !vm.providers.includes(f.provider as "transferise" | "alps2alps") && (
+            !vm.providers.includes(f.provider as FilterProviderId) && (
               <option value={f.provider}>
-                {liveProviderName(f.provider as "transferise" | "alps2alps")} (0)
+                {providerLabel(f.provider as FilterProviderId)} (0)
               </option>
             )}
           {vm.providers.map((id) => (
             <option key={id} value={id}>
-              {liveProviderName(id)}
+              {providerLabel(id)}
             </option>
           ))}
         </select>
@@ -218,7 +223,7 @@ function LiveFilterPanel({
           />
         </label>
       </div>
-      <p className="-mt-2 text-xs text-muted-foreground">Prices in {vm.request.currency}</p>
+      <p className="-mt-2 text-xs text-muted-foreground">Prices in {vm.request.currency}{vm.startingTotal>0?" · From prices are filtered by displayed amount, not final price.":""}</p>
       {vm.priceError && (
         <p role="alert" className="text-xs text-destructive">
           Enter a valid price range with up to two decimal places.
@@ -250,6 +255,7 @@ function LiveFilterPanel({
           ))}
         </select>
       </label>
+      {vm.startingTotal>0&&<p className="text-xs text-muted-foreground">Capacity filters exclude unconfirmed starting prices.</p>}
       <button
         type="button"
         className="text-sm font-semibold text-primary underline"
@@ -321,7 +327,10 @@ export function LiveResults({
                   : "Temporarily unavailable"}
           </p>
         ))}
+        {vm.startingTotal>0&&<p className="rounded-full border bg-card px-3 py-1.5 text-xs"><strong>GetTransfer</strong> · {vm.startingTotal} starting prices</p>}
       </div>
+      {vm.startingTotal>0&&<p className="text-xs text-muted-foreground">GetTransfer From prices are indicative only; final price and passenger and luggage capacity must be confirmed on the provider’s site.</p>}
+      {vm.results.some(result=>result.providerId==="intui"&&result.offers.length>0)&&<p className="text-xs text-muted-foreground">Intui prices are vehicle quotes; confirm the exact address, pickup or flight arrival time, and any additional charges on Intui.travel.</p>}
       {vm.partial && (
         <p role="status" className="text-sm text-muted-foreground">
           Some providers could not respond. Available offers are shown below.
@@ -339,6 +348,7 @@ export function LiveResults({
             <h2 className="font-display text-lg font-bold">
               {vm.count} {vm.count === 1 ? "offer" : "offers"}
             </h2>
+            {vm.startingCount>0&&<p className="text-sm text-muted-foreground">{vm.startingCount} starting {vm.startingCount===1?"price":"prices"}</p>}
             <div className="flex gap-2">
               <Sheet open={filtersOpen} onOpenChange={setFiltersOpen}>
                 <SheetTrigger asChild>
@@ -404,7 +414,7 @@ export function LiveResults({
                   href={`#live-${s.category}`}
                   className="rounded-full border bg-card px-3 py-1.5 text-xs font-semibold text-primary"
                 >
-                  {s.label} ({s.offers.length})
+                  {s.label} ({categoryCount(s.offers.length,s.startingCount)})
                 </a>
               ))}
             </nav>
@@ -420,15 +430,12 @@ export function LiveResults({
               >
                 {section.label}{" "}
                 <span className="ml-1 text-sm font-normal text-muted-foreground">
-                  ({section.offers.length})
+                  ({categoryCount(section.offers.length,section.startingCount)})
                 </span>
               </h3>
-              {(expanded.has(section.category) ? section.offers : section.offers.slice(0, 3)).map(
-                (offer) => (
-                  <LiveOfferRow key={offer.id} offer={offer} onRefresh={onRefresh} />
-                ),
-              )}
-              {section.offers.length > 3 && (
+              {(expanded.has(section.category) ? section.rows : section.rows.slice(0, 3)).map(row=>row.kind==="quote"?
+                <LiveOfferRow key={row.id} offer={row.offer} onRefresh={onRefresh}/>:<GetTransferStartingPriceRow key={row.id} price={row.offer}/>)}
+              {section.rows.length > 3 && (
                 <button
                   type="button"
                   aria-expanded={expanded.has(section.category)}
@@ -444,7 +451,7 @@ export function LiveResults({
                 >
                   {expanded.has(section.category)
                     ? "Show fewer"
-                    : `Show ${section.offers.length - 3} more ${section.label.toLowerCase()} offers`}
+                    : `Show ${section.rows.length - 3} more ${section.label.toLowerCase()} ${section.startingCount?"options":"offers"}`}
                 </button>
               )}
             </section>

@@ -1,3 +1,5 @@
+import { validIntuiPartnerUrl } from "@/providers/intui/partner-url";
+import { INTUI_COMPARISON_MAX_AGE_MS } from "@/providers/intui/comparison-offers";
 import type { NormalizedTransferOffer } from "@/domain/types";
 import { ALPS_QUOTE_MAX_AGE_MS, isAlpsBookingUrl } from "@/providers/alps2alps/booking-link";
 
@@ -14,6 +16,14 @@ export interface TransferiseReferralOffer {
   quotedAt: number;
 }
 
+export interface IntuiReferralOffer {
+  source:"intui_live";
+  providerId:"intui";
+  actionable:boolean;
+  bookingUrl:string|null;
+  quotedAt:number;
+  expiresAt:number;
+}
 export interface LiveReferralOffer {
   source: "public_live";
   providerId: "alps2alps";
@@ -34,8 +44,15 @@ export type BookingLinkResolution =
   | { kind: "unavailable"; reason: string };
 
 export async function resolveBookingLink(
-  offer: NormalizedTransferOffer | LiveReferralOffer | TransferiseReferralOffer,
+  offer: NormalizedTransferOffer | LiveReferralOffer | TransferiseReferralOffer | IntuiReferralOffer,
 ): Promise<BookingLinkResolution> {
+  if(offer.source==="intui_live"){
+    const url=validIntuiPartnerUrl(offer.bookingUrl),now=Date.now();
+    if(!offer.actionable||!url||!Number.isFinite(offer.quotedAt)||!Number.isFinite(offer.expiresAt)||
+       offer.quotedAt>now||offer.expiresAt<=now||offer.expiresAt-offer.quotedAt>INTUI_COMPARISON_MAX_AGE_MS)
+      return {kind:"unavailable",reason:"Refresh prices to continue to Intui."};
+    return {kind:"url",url,expiresAt:new Date(offer.expiresAt).toISOString()};
+  }
   if (offer.source === "transferise_live") {
     const url = safeTransferiseProductionLink(offer.bookingUrl);
     if (!offer.actionable || !url)

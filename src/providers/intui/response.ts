@@ -104,6 +104,23 @@ export function hasVerifiedIntuiAirportGroup(body:unknown,expectedAirportIata:st
   const priced=Object.values(wrapper).map(record).filter(g=>Array.isArray(g?.["travelling"]));
   return priced.length===1&&airportMatch(record(priced[0]?.["LocationInfo"]),expectedAirportIata)==="match";
 }
+// Public comparison does not use the experimental multi-group selector.
+// Only the known wrapper is accepted, with no conflicting explicit airport.
+export function inspectIntuiComparisonEnvelope(body:unknown,expectedAirportIata?:string):IntuiEnvelope {
+  const root=record(body),wrapper=record(root?.["response"]);
+  if(!wrapper)return {kind:"error",reason:"invalid_response_root"};
+  const envelope=inspectIntuiEnvelope(body);
+  if(envelope.kind==="error")return envelope;
+  for(const raw of Object.values(wrapper)){
+    const group=record(raw);
+    if(!Array.isArray(group?.["travelling"]))continue;
+    const location=record(group?.["LocationInfo"]);
+    if(!location)return {kind:"error",reason:"invalid_response_group"};
+    const match=airportMatch(location,expectedAirportIata);
+    if(match==="different_airport"||match==="non_air_station")return {kind:"error",reason:"airport_identity_unverified"};
+  }
+  return envelope;
+}
 function centerDistanceKm(location:Record<string,unknown>|null,query:IntuiGeoRequest|undefined):number|null {
   if(!query||!location)return null;
   const coordinate=(v:unknown,max:number):number|null=>{

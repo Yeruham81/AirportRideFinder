@@ -108,6 +108,23 @@ describe("Live comparison model", () => {
       "filters",
     );
   });
+  it("keeps starting prices separate, sorts mixed rows and never treats capacity as confirmed",()=>{
+    const mixed={...response,startingPrices:{status:"ok" as const,offers:[
+      {type:"economy",label:"Economy",category:"economy_sedan" as const,price:{currency:"EUR",minor:1500},priceSource:"min" as const},
+      {type:"van",label:"Van",category:"minivan" as const,price:{currency:"EUR",minor:4200},priceSource:"min" as const},
+      {type:"bus",label:"Bus",category:"unclassified" as const,price:{currency:"USD",minor:100},priceSource:"min" as const},
+    ]}};
+    const vm=buildLiveViewModel(mixed,parseLiveFilters({}));
+    expect(vm.count).toBe(2);
+    expect(vm.startingCount).toBe(2);
+    expect(vm.sections[0]?.rows.map(o=>o.kind)).toEqual(["starting","quote"]);
+    expect(buildLiveViewModel(mixed,parseLiveFilters({sort:"price_desc"})).sections[0]?.rows.map(o=>o.kind)).toEqual(["quote","starting"]);
+    const only=buildLiveViewModel(mixed,parseLiveFilters({provider:"gettransfer",max:"20"}));
+    expect(only.count).toBe(0);expect(only.startingCount).toBe(1);expect(only.empty).toBeNull();
+    for(const p of [{minpax:1},{minbags:1},{provider:"intui"},{min:"3.001"}])expect(buildLiveViewModel(mixed,parseLiveFilters(p)).startingCount).toBe(0);
+    expect(buildLiveViewModel({...mixed,results:[]},parseLiveFilters({})).empty).toBeNull();
+    expect(buildLiveViewModel({...mixed,results:[],startingPrices:{status:"error",offers:[]}},parseLiveFilters({})).allFailed).toBe(true);
+  });
   it("rejects invalid precision/ranges instead of silently applying a different price filter", () => {
     for (const params of [{ min: "30.001" }, { min: "40", max: "30" }, { max: "-1" }]) {
       const vm = buildLiveViewModel(response, parseLiveFilters(params));

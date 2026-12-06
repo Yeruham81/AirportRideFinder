@@ -1,16 +1,10 @@
+import { validIntuiPartnerUrl } from "./partner-url";
+export { validIntuiPartnerUrl } from "./partner-url";
 import { validIntuiOrderUrl } from "./booking-candidates.server";
 export const INTUI_TP_PROJECT=612294;
 export const INTUI_TP_SUB_ID="arf_search";
 const endpoint="https://api.travelpayouts.com/links/v1/create";
 const record=(v:unknown):Record<string,unknown>|null=>v!==null&&typeof v==="object"&&!Array.isArray(v)?v as Record<string,unknown>:null;
-export function validIntuiPartnerUrl(raw:unknown):string|null {
-  if(typeof raw!=="string" || raw.length>8192 || /[\u0000-\u0020\u007f\\]/.test(raw))return null;
-  try {
-    const u=new URL(raw);
-    return u.protocol==="https:" && ["intui.tpk.lv","intui.tp.st","intui.tpo.li","intui.tp.media"].includes(u.hostname) &&
-      !u.username && !u.password && !u.port && !u.hash && u.pathname!=="/" ? raw:null;
-  }catch{return null;}
-}
 export async function createIntuiPartnerLinks(urls:readonly string[],options:{
   token:string|undefined;marker:string|undefined;fetchImpl?:typeof fetch;
 }):Promise<Map<string,string>> {
