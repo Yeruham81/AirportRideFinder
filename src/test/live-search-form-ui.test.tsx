@@ -40,6 +40,10 @@ describe("Public airport transfer search form", () => {
     fireEvent.focus(destination);
     fireEvent.change(destination, { target: { value: "Rix" } });
     fireEvent.click(await screen.findByRole("option", { name: /Rixos Downtown/ }));
+    expect(pickup).toHaveValue(LIVE_FROM.label);
+    expect(destination).toHaveValue(LIVE_TO.label);
+    expect(screen.queryByText(/^Selected:/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Pickup times are local/)).not.toBeInTheDocument();
     expect(mocks.navigate).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Search transfers" }));
     await waitFor(() => expect(mocks.navigate).toHaveBeenCalledOnce());
@@ -79,7 +83,7 @@ describe("Public airport transfer search form", () => {
     expect(screen.queryByText("Choose the time zone at pickup")).not.toBeInTheDocument();
     expect(screen.getByTestId("location-attribution").previousElementSibling?.tagName).toBe("FIELDSET");
     expect(screen.getByRole("button",{name:"Search transfers"})).toBeDisabled();
-    await screen.findByText("Pickup times are local · Europe/Istanbul");
+    await waitFor(()=>expect(screen.getByRole("button",{name:"Search transfers"})).toBeEnabled());
     expect(mocks.zone).toHaveBeenCalledOnce();
     expect(mocks.zone).toHaveBeenCalledWith({data:{id:from.id,query:from.searchQuery,mode:"autocomplete"}});
     fireEvent.click(screen.getByRole("button",{name:"Search transfers"}));
@@ -94,10 +98,10 @@ describe("Public airport transfer search form", () => {
     mocks.zone.mockReturnValueOnce(new Promise(resolve=>{old=resolve;})).mockResolvedValueOnce({kind:"ok",zone:"Europe/London"});
     render(<LiveSearchForm availability={{...availability,globalLocationPreview:true,globalLocationQuotes:true}} selected={{from,to}}/>);
     fireEvent.click(screen.getByRole("button",{name:"Swap pickup and destination"}));
-    await screen.findByText("Pickup times are local · Europe/London");
+    await waitFor(()=>expect(screen.getByRole("button",{name:"Search transfers"})).toBeEnabled());
     await act(async()=>{old({kind:"ok",zone:"Europe/Istanbul"});});
-    expect(screen.getByText("Pickup times are local · Europe/London")).toBeInTheDocument();
-    expect(screen.queryByText("Pickup times are local · Europe/Istanbul")).not.toBeInTheDocument();
+    expect(screen.getByRole("button",{name:"Search transfers"})).toBeEnabled();
+    expect(screen.queryByText(/Pickup times are local/)).not.toBeInTheDocument();
     expect(mocks.zone).toHaveBeenCalledTimes(2);
     fireEvent.click(screen.getByRole("button",{name:"Search transfers"}));
     await waitFor(()=>expect(mocks.navigate).toHaveBeenCalledOnce());
@@ -111,7 +115,7 @@ describe("Public airport transfer search form", () => {
     expect(screen.getByRole("button",{name:"Search transfers"})).toBeDisabled();
     expect(mocks.navigate).not.toHaveBeenCalled();
     fireEvent.click(retry);
-    await screen.findByText("Pickup times are local · Europe/Istanbul");
+    await waitFor(()=>expect(screen.getByRole("button",{name:"Search transfers"})).toBeEnabled());
     expect(screen.getByRole("button",{name:"Search transfers"})).toBeEnabled();
     expect(mocks.zone).toHaveBeenCalledTimes(2);
   });

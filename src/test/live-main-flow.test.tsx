@@ -116,13 +116,13 @@ describe("Public homepage to real-data comparison", () => {
     const reloaded=makeRouter(path);
     await reloaded.load();
     render(<RouterProvider router={reloaded}/>);
-    await screen.findByText("For privacy, select your locations and submit a new search.");
+    await screen.findByText("Please start a new search.");
     expect(mocks.comparison).toHaveBeenCalledOnce();
     cleanup();
     const old=makeRouter("/search?"+new URLSearchParams(Object.fromEntries(Object.entries(params).map(([k,v])=>[k,String(v)]))));
     await old.load();
     render(<RouterProvider router={old}/>);
-    await screen.findByText("For privacy, select your locations and submit a new search.");
+    await screen.findByText("Please start a new search.");
     expect(mocks.comparison).toHaveBeenCalledOnce();
     expect(mocks.quote).toHaveBeenCalledOnce();
   });
@@ -223,7 +223,7 @@ describe("Public homepage to real-data comparison", () => {
     fireEvent.change(date, { target: { value: "2031-01-16" } });
     expect(screen.queryByRole("link", { name: "Book on Transferise" })).not.toBeInTheDocument();
     expect(
-      screen.getByText("Submit your updated search to retrieve matching prices."),
+      screen.getByText("Search again to update offers."),
     ).toBeInTheDocument();
   });
   it("combines two proven providers and preserves the Alps vehicle referral when filtering", async () => {
@@ -338,7 +338,7 @@ describe("Public homepage to real-data comparison", () => {
     const economy = () => Array.from(document.querySelectorAll("#live-economy_sedan [data-testid=live-offer]"));
     expect(economy()).toHaveLength(3);
     expect(economy()[0]).toHaveTextContent("€30");
-    fireEvent.click(screen.getByRole("button", { name: /Show 2 more economy car offers/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Show 2 more/i }));
     expect(economy()).toHaveLength(5);
     fireEvent.click(screen.getByRole("button", { name: "Show fewer" }));
     expect(economy()).toHaveLength(3);
@@ -350,9 +350,9 @@ describe("Public homepage to real-data comparison", () => {
     expect(screen.getAllByTestId("live-offer")[0]).toHaveTextContent("Private minivan");
     fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
     await screen.findByRole("heading", { name: "7 offers" });
-    fireEvent.change(screen.getByLabelText("Minimum seats"), { target: { value: "6" } });
+    fireEvent.change(screen.getByLabelText("Min. passengers"), { target: { value: "6" } });
     await screen.findByRole("heading", { name: "2 offers" });
-    fireEvent.change(screen.getByLabelText("Minimum bags"), { target: { value: "6" } });
+    fireEvent.change(screen.getByLabelText("Min. bags"), { target: { value: "6" } });
     await screen.findByRole("heading", { name: "1 offer" });
     expect(screen.getAllByTestId("live-offer")[0]).toHaveTextContent("Mercedes Sprinter");
     fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
@@ -394,7 +394,7 @@ describe("Public homepage to real-data comparison", () => {
     });
     await router.load();
     render(<RouterProvider router={router} />);
-    await screen.findByRole("heading", { name: "Providers are temporarily unavailable" });
+    await screen.findByRole("heading", { name: "Search temporarily unavailable" });
     expect(mocks.quote).toHaveBeenCalledTimes(1);
     expect(mocks.alps).toHaveBeenCalledTimes(1);
     expect(screen.queryAllByTestId("live-offer")).toHaveLength(0);

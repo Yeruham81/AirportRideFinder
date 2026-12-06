@@ -72,7 +72,7 @@ function SearchPage() {
       const searchParams=privateRoute?takeGlobalSearch(params.r):params;
       setCommitted(privateRoute?searchParams:null);
       if(!searchParams||(!privateRoute&&(isGlobalSelectionId(params.from)||isGlobalSelectionId(params.to)))){
-        setState({kind:"error",message:"For privacy, select your locations and submit a new search."});return;
+        setState({kind:"error",message:"Please start a new search."});return;
       }
       if(!searchParams.from||!searchParams.to){setState({kind:"idle"});return;}
       // Load the quote engine only for committed searches, in parallel with
@@ -137,7 +137,7 @@ function SearchPage() {
       if (active && request === generation.current) {
         setState({
           kind: "error",
-          message: "The search could not be completed. Please try again.",
+          message: "Unable to complete your search. Try again.",
         });
         if (measured) trackTransferEvent({ name: "transfer_search_error", data: {
           offer_count: 0, provider_count: 0, failed_provider_count: 0,
@@ -199,12 +199,12 @@ function SearchPage() {
       <div className="mx-auto max-w-7xl px-4 py-7 sm:px-6">
         {dirty ? (
           <p role="status" className="rounded-xl border bg-card p-5 text-sm">
-            Submit your updated search to retrieve matching prices.
+            Search again to update offers.
           </p>
         ) : state.kind === "loading" ? (
           <div aria-busy="true" className="space-y-4">
             <p role="status" className="text-sm text-muted-foreground">
-              Searching available providers…
+              Finding offers…
             </p>
             {[0, 1, 2].map((i) => (
               <div key={i} className="h-28 animate-pulse rounded-xl bg-muted" />
@@ -212,7 +212,7 @@ function SearchPage() {
           </div>
         ) : state.kind === "error" ? (
           <div role="alert" className="rounded-xl border bg-card p-6">
-            <h1 className="font-display text-xl font-bold">Check your search</h1>
+            <h1 className="font-display text-xl font-bold">Search unavailable</h1>
             <p className="mt-2 text-sm text-muted-foreground">{state.message}</p>
             {(!privateRoute||committed?.r===params.r)&&!isGlobalSelectionId(params.from)&&!isGlobalSelectionId(params.to)&&<button
               type="button"

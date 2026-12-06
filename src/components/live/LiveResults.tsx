@@ -106,13 +106,13 @@ function LiveOfferRow({ offer }: { offer: LiveOffer }) {
           <p className="flex items-center gap-2">
             <UsersRound className="size-4" aria-hidden />
             {offer.maxPassengers !== null
-              ? `Up to ${offer.maxPassengers} passengers`
-              : "Requested group size confirmed"}
+              ? `${offer.maxPassengers} passengers (max.)`
+              : "Requested passengers"}
           </p>
           <p className="flex items-center gap-2">
             <Briefcase className="size-4" aria-hidden />
             {offer.maxLuggage !== null
-              ? `Up to ${offer.maxLuggage} bags`
+              ? `${offer.maxLuggage} bags (max.)`
               : `${offer.confirmedBags} suitcases confirmed`}
           </p>
           {offer.bagMode === "winter" && (
@@ -125,7 +125,7 @@ function LiveOfferRow({ offer }: { offer: LiveOffer }) {
               {formatMoney(offer.price)}
             </p>
             <p className="text-xs text-muted-foreground">
-              {offer.price.currency} · per vehicle · one way
+              Per vehicle · one way
             </p>
           </div>
           <LiveBookingButton offer={offer} />
@@ -134,6 +134,7 @@ function LiveOfferRow({ offer }: { offer: LiveOffer }) {
     </article>
   );
 }
+const resetFilters:Partial<LiveSearchParams>={cat:undefined,provider:undefined,min:undefined,max:undefined,minpax:undefined,minbags:undefined};
 function LiveFilterPanel({
   vm,
   onChange,
@@ -211,14 +212,13 @@ function LiveFilterPanel({
           />
         </label>
       </div>
-      <p className="-mt-2 text-xs text-muted-foreground">Prices in {vm.request.currency}</p>
       {vm.priceError && (
         <p role="alert" className="text-xs text-destructive">
           Enter a valid price range with up to two decimal places.
         </p>
       )}
       <label className="block text-sm font-semibold">
-        Minimum seats
+        Min. passengers
         <select
           className={control}
           value={f.minPassengers}
@@ -231,7 +231,7 @@ function LiveFilterPanel({
         </select>
       </label>
       <label className="block text-sm font-semibold">
-        Minimum bags
+        Min. bags
         <select
           className={control}
           value={f.minBags}
@@ -243,22 +243,13 @@ function LiveFilterPanel({
           ))}
         </select>
       </label>
-      <button
+      {vm.empty!=="filters"&&<button
         type="button"
         className="text-sm font-semibold text-primary underline"
-        onClick={() =>
-          onChange({
-            cat: undefined,
-            provider: undefined,
-            min: undefined,
-            max: undefined,
-            minpax: undefined,
-            minbags: undefined,
-          })
-        }
+        onClick={() => onChange(resetFilters)}
       >
         Reset filters
-      </button>
+      </button>}
     </div>
   );
 }
@@ -309,7 +300,7 @@ export function LiveResults({
           suitcases{r.skiBags ? ` · ${r.skiBags} ski bags` : ""} · {r.currency}
         </p>
       </div>
-      {expired ? <div role="status" className="rounded-xl border bg-card p-5"><p>These offers have expired.</p><button type="button" className="mt-3 rounded-lg bg-primary px-4 py-2 font-semibold text-primary-foreground" onClick={onRefresh}>Update offers</button></div> : <div className="grid gap-6 lg:grid-cols-[230px_minmax(0,1fr)]">
+      {expired ? <div role="status" className="rounded-xl border bg-card p-5"><p>Offers expired</p><button type="button" className="mt-3 rounded-lg bg-primary px-4 py-2 font-semibold text-primary-foreground" onClick={onRefresh}>Update offers</button></div> : <div className="grid gap-6 lg:grid-cols-[230px_minmax(0,1fr)]">
         <aside className="hidden lg:block">
           <div className="sticky top-24 rounded-xl border bg-card p-4">
             <h2 className="mb-4 font-display font-bold">Filter offers</h2>
@@ -348,8 +339,8 @@ export function LiveResults({
                 value={vm.filters.sort}
                 onChange={(e) => onChange({ sort: e.target.value })}
               >
-                <option value="price_asc">Price: lowest first</option>
-                <option value="price_desc">Price: highest first</option>
+                <option value="price_asc">Lowest price</option>
+                <option value="price_desc">Highest price</option>
               </select>
             </div>
           </div>
@@ -357,16 +348,12 @@ export function LiveResults({
             <div role="status" className="rounded-xl border border-dashed bg-card p-8 text-center">
               <h3 className="font-display text-lg font-bold">
                 {vm.allFailed
-                  ? "Providers are temporarily unavailable"
+                  ? "Search temporarily unavailable"
                   : vm.empty === "filters"
                     ? "No offers match your filters"
                     : "No offers for this journey"}
               </h3>
-              <p className="mt-2 text-sm text-muted-foreground">
-                {vm.empty === "filters"
-                  ? "Adjust the filters to see the available options."
-                  : "Try a different pickup time, destination or group size."}
-              </p>
+              {vm.empty==="filters"?<button type="button" className="mt-3 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground" onClick={()=>onChange(resetFilters)}>Reset filters</button>:!vm.allFailed&&<p className="mt-2 text-sm text-muted-foreground">Try a different pickup time, destination or group size.</p>}
               {vm.allFailed && (
                 <button
                   type="button"
@@ -411,7 +398,7 @@ export function LiveResults({
                 >
                   {expanded.has(section.category)
                     ? "Show fewer"
-                    : `Show ${section.rows.length - 3} more ${section.label.toLowerCase()} offers`}
+                    : `Show ${section.rows.length - 3} more`}
                 </button>
               )}
             </section>

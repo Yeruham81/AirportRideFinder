@@ -13,12 +13,12 @@ export function GetTransferStartingPriceRow({price:p}:{price:StartingPrice}) {
         <div className="min-w-0"><h3 className="font-display font-bold">{p.label}</h3><p className={`mt-1 inline-block rounded-md px-2 py-1 text-xs font-bold ${providerStyle.gettransfer}`}>GetTransfer</p></div>
       </div>
       <div className="space-y-1 text-sm text-muted-foreground">
-        <p className="flex items-center gap-2"><UsersRound className="size-4 shrink-0" aria-hidden/>Passenger capacity not confirmed</p>
-        <p className="flex items-center gap-2"><Briefcase className="size-4 shrink-0" aria-hidden/>Luggage capacity not confirmed</p>
+        <p className="flex items-center gap-2"><UsersRound className="size-4 shrink-0" aria-hidden/>Capacity not specified</p>
+        <p className="flex items-center gap-2"><Briefcase className="size-4 shrink-0" aria-hidden/>Baggage not specified</p>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3 lg:flex-col lg:items-end">
         <div className="lg:text-right"><p className="font-display text-3xl font-extrabold tabular-nums"><span className="text-base font-semibold">From </span>{formatMoney(p.price)}</p>
-          <p className="text-xs text-muted-foreground">{p.price.currency} · one way</p></div>
+          <p className="text-xs text-muted-foreground">One way</p></div>
           <a href={PARTNER_LINKS.gettransfer} target="_blank" rel="sponsored noopener noreferrer" referrerPolicy="no-referrer"
              className={bookingClass}
              onClick={()=>trackTransferEvent({name:"provider_click",data:{provider:"gettransfer",vehicle_category:p.category,currency:p.price.currency}})}>

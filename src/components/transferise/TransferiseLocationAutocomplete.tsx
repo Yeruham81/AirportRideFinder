@@ -14,6 +14,31 @@ const normalize = (value: string) =>
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
 
+// Keep each distinct geographic detail once, without altering the selected record.
+function compactLocationDetails(place:TransferiseSelectablePlace):string {
+  const fold=(v:string)=>normalize(v).replace(/[^\p{L}\p{N}]+/gu," ").trim();
+  const seen=[fold(place.name)];
+  const details:string[]=[];
+  const add=(value:string|null)=>{
+    const text=value?.trim();if(!text)return;
+    const key=fold(text);if(!key||seen.some(v=>(" "+v+" ").includes(" "+key+" ")))return;
+    seen.push(key);details.push(text);
+  };
+  let label=place.label.trim();
+  if(normalize(label).startsWith(normalize(place.name))) {
+    const rest=label.slice(place.name.length);
+    if(!rest||/^[\s,(·–-]/.test(rest))label=rest.replace(/^[\s,·–-]+/,"");
+  }
+  for(const part of label.split(/\s*[·,]\s*/))add(part);
+  add(place.kind.replaceAll("_"," "));
+  add(place.iata);
+  let country=place.country;
+  if(country&&/^[A-Za-z]{2}$/.test(country)){
+    try{country=new Intl.DisplayNames(["en"],{type:"region"}).of(country.toUpperCase())??country;}catch{}
+  }
+  add(country);
+  return details.join(" · ");
+}
 /** No invented locations; text is never accepted as a selected place. */
 export function TransferiseLocationAutocomplete<
   T extends TransferiseSelectablePlace = TransferiseSelectablePlace,
@@ -182,12 +207,12 @@ export function TransferiseLocationAutocomplete<
         aria-autocomplete="list"
         aria-expanded={show}
         aria-controls={id + "-list"}
-        aria-describedby={selected ? id + "-selection" : undefined}
+        aria-describedby={selected && diagnostics ? id + "-selection" : undefined}
         aria-busy={loading}
         aria-activedescendant={
           show && active >= 0 && matches[active] ? id + "-option-" + active : undefined
         }
-        placeholder="Start typing an airport, hotel or destination…"
+        placeholder={diagnostics?"Start typing an airport, hotel or destination…":"Airport, hotel or address"}
         className="block h-11 w-full rounded-lg border border-input bg-white px-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-primary"
         onChange={(event) => edit(event.target.value)}
         onFocus={() => {
@@ -218,7 +243,7 @@ export function TransferiseLocationAutocomplete<
           } else if (event.key === "Enter" && !selected) event.preventDefault();
         }}
       />
-      {selected && (
+      {selected && diagnostics && (
         <p id={id + "-selection"} className="flex items-center gap-1 text-xs text-teal">
           <MapPin className="size-3.5" aria-hidden /> Selected: {selected.label}
         </p>
@@ -247,10 +272,10 @@ export function TransferiseLocationAutocomplete<
                 >
                   <span className="block font-semibold">{place.name}</span>
                   <span className="block text-xs text-muted-foreground">
-                    {place.label !== place.name ? place.label + " · " : ""}
+                    {diagnostics?<>{place.label !== place.name ? place.label + " · " : ""}
                     {place.kind}
                     {place.iata ? " · " + place.iata : ""}
-                    {place.country ? " · " + place.country : ""}
+                    {place.country ? " · " + place.country : ""}</>:compactLocationDetails(place)}
                     {optionNote?.(place) ? " · " + optionNote(place) : ""}
                   </span>
                 </button>
@@ -261,12 +286,17 @@ export function TransferiseLocationAutocomplete<
             <button type="button" className="px-3 py-2 text-xs font-semibold text-primary underline"
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => { setEarly(null); setResponse(null); setForward(true); setActive(-1); }}>
-              Search full address or name
+              {diagnostics?"Search full address or name":"More results"}
             </button>
           )}
           {(error || loading || awaitingResponse || matches.length === 0) && (
             <p role="status" className="px-2 py-1 text-xs text-muted-foreground">
-              {error
+              {!diagnostics?(error?
+                error.code==="rate_limited"?"Please try again shortly.":
+                error.providerCode==="q_too_short"?"Keep typing…":"Location search unavailable. Try again.":
+                loading||awaitingResponse?"Searching…":
+                matches.length?"":query.length<=TRANSFERISE_AUTOCOMPLETE_MIN?"Keep typing…":"No matching locations found."
+              ):error
                 ? error.code === "authentication_required"
                   ? "Preview session expired. Sign in again."
                   : error.code === "rate_limited"

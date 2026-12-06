@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Scale, ShieldCheck, ExternalLink } from "lucide-react";
+import { Scale, CarFront, ExternalLink } from "lucide-react";
 import heroImage from "@/assets/hero-airport.jpg";
 import heroDesktop from "@/assets/hero-airport-desktop.webp";
 import heroMobile from "@/assets/hero-airport-mobile.webp";
@@ -61,18 +61,18 @@ export const Route = createFileRoute("/")({
 const POINTS = [
   {
     Icon: Scale,
-    title: "Like-for-like comparison",
-    body: "Offers are matched by route, group size and vehicle class.",
+    title: "Compare prices",
+    body: "Find transfer offers for your route.",
   },
   {
-    Icon: ShieldCheck,
-    title: "Provider information",
-    body: "See vehicle and baggage details supplied for your search.",
+    Icon: CarFront,
+    title: "Choose your ride",
+    body: "Compare vehicle types and capacity.",
   },
   {
     Icon: ExternalLink,
-    title: "Book with the provider",
-    body: "You complete booking and payment on the provider's own site.",
+    title: "Book directly",
+    body: "Book with your preferred provider.",
   },
 ];
 
@@ -115,9 +115,6 @@ function Index() {
           <h2 id="how-it-works" className="font-display text-2xl font-bold">
             Search, compare and book
           </h2>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Available providers depend on your route and travel details.
-          </p>
         </div>
         <ul className="mt-6 grid gap-4 sm:grid-cols-3">
           {POINTS.map(({ Icon, title, body }) => (
