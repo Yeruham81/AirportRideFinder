@@ -54,3 +54,11 @@ Before public activation, still implement Intui public adapter/quote
 presentation and integrate GetTransfer starting prices into the main user
 search (after explicit review). Verify canonical/legacy search regressions
 and privacy requirements. Close obsolete cumulative PRs only after review.
+
+## Shared unsupported diagnostic fix
+Airport pickup timezone is now resolved via the documented Geoapify /v1/timezone
+endpoint using trusted catalog coordinates, the existing key and durable geocode
+quota. No name-based matching, guessed time zone, or relaxed location precision.
+Explicit preflight error codes distinguish timezone, precision, same location,
+party/extras/currency and date/time validation. No supplier calls on failure.
+https://apidocs.geoapify.com/docs/timezone/

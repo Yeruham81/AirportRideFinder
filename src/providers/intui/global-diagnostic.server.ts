@@ -1,5 +1,6 @@
-import { resolveGlobalRecord, searchGeoapify, type GlobalSelectionIdentity } from "@/search/global-record.server";
-import { matchAirportTimeZone, type GlobalQuoteInput } from "@/providers/gettransfer/global-query";
+import { lookupManagedCoordinateTimeZone } from "@/providers/geoapify/client.server";
+import { resolveGlobalRecord, type GlobalSelectionIdentity } from "@/search/global-record.server";
+import { validateGlobalRoute, type GlobalQuoteInput } from "@/providers/gettransfer/global-query";
 import { buildGlobalIntuiQuery } from "./global-query";
 import { fetchIntuiGetAvailCar } from "./client.server";
 import type { IntuiBookingCandidate } from "./booking-candidates.server";
@@ -12,11 +13,14 @@ export async function getGlobalIntuiDiagnostic(input:GlobalQuoteInput&{from:Glob
   if(from.kind==="error"||to.kind==="error")return {kind:"invalid_selection" as const};
   let airportZone:string|null=null;
   if(from.kind==="airport"){
-    const answer=await searchGeoapify({query:from.place.name,mode:"forward",countryBias:from.place.countryCode});
-    if(answer.kind==="ok")airportZone=matchAirportTimeZone(from.place,answer.places);
+    const answer=await lookupManagedCoordinateTimeZone(from.place.coords);
+    if(answer.kind!=="ok")return answer;
+    airportZone=answer.zone;
   }
+  const checked=validateGlobalRoute(input,from,to,airportZone);
+  if(checked.kind!=="ok")return checked;
   const query=buildGlobalIntuiQuery(input,from,to,airportZone);
-  if(!query)return {kind:"unsupported" as const};
+  if(!query)return {kind:"error" as const,code:"intui_party_currency_or_time_unsupported"};
   let candidates:IntuiBookingCandidate[]=[];
   const requestedAt=Date.now();
   const result=await fetchIntuiGetAvailCar(query,{
