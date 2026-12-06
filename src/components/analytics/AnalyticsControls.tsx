@@ -37,9 +37,9 @@ export function AnalyticsControls() {
           className="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-2xl rounded-xl border bg-card p-4 shadow-lg sm:p-5">
           <h2 className="font-display text-base font-bold">Your privacy choices</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            We use optional Google Analytics cookies to understand how our website is used.
-            Analytics is off unless you accept. You can change your choice at any time in Cookie settings.
-            Read <a className="underline" href="https://policies.google.com/privacy"
+            We use Google Analytics cookies to improve our website, only with your permission.
+            Change your choice anytime in Cookie settings.
+            <a className="underline" href="https://policies.google.com/privacy"
               target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Google's privacy policy</a>.
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-2">

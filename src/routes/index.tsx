@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Scale, ShieldCheck, ExternalLink } from "lucide-react";
 import heroImage from "@/assets/hero-airport.jpg";
+import heroDesktop from "@/assets/hero-airport-desktop.webp";
+import heroMobile from "@/assets/hero-airport-mobile.webp";
 import { LiveSearchForm } from "@/components/live/LiveSearchForm";
 import { getLiveSearchAvailability } from "@/search/live-transferise.functions";
 import { LIVE_COPY as COPY } from "@/content/strings";
@@ -80,14 +82,17 @@ function Index() {
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON_LD }} />
       <section className="relative overflow-hidden">
-        <img
-          src={heroImage}
-          fetchPriority="high"
-          alt=""
-          width={1920}
-          height={800}
-          className="absolute inset-0 h-full w-full object-cover object-right"
-        />
+        <picture className="contents">
+          <source media="(max-width: 639px)" srcSet={heroMobile} type="image/webp" />
+          <img
+            src={heroDesktop}
+            fetchPriority="high"
+            alt=""
+            width={1920}
+            height={800}
+            className="absolute inset-0 h-full w-full object-cover object-right"
+          />
+        </picture>
         <div className="absolute inset-0 bg-hero-fade" aria-hidden />
         <div className="relative mx-auto max-w-7xl px-4 pb-10 pt-10 sm:px-6 sm:pt-14 lg:pb-14">
           <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-teal">

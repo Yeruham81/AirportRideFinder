@@ -1,0 +1,51 @@
+name: Production delivery audit
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  delivery:
+    if: github.event_name == 'workflow_dispatch' || (github.head_ref == 'launch/production-delivery-audit' && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node scripts/audit-production-delivery.mjs
+      - name: Verify exact tested WebP bytes
+        run: |
+          echo '711067e793e2b463090ec13bf8d56c8751ea85a6229e387eda7bdb35645d72cc  src/assets/hero-airport-desktop.webp' | sha256sum -c -
+          echo 'acd17df259812bd51d0baa41ec32d67eebd349ecdc0c858655dbc5e1d9f53f8c  src/assets/hero-airport-mobile.webp' | sha256sum -c -
+
+  hero-performance:
+    if: github.event_name == 'pull_request' && github.head_ref == 'launch/production-delivery-audit' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: baseline
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: candidate
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build both versions with identical locked settings
+        run: |
+          for dir in baseline candidate; do
+            (cd "$dir" && npm ci --include=dev --no-audit --no-fund && npm run build:hostinger)
+          done
+      - name: Compare cold desktop and mobile loads
+        run: node candidate/scripts/benchmark-hero.mjs baseline candidate
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hero-comparison
+          path: hero-comparison/

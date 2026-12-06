@@ -240,6 +240,15 @@ try {
   for(const width of [360,390,768,1440]) {
     await cdp("Emulation.setDeviceMetricsOverride",{width,height:900,deviceScaleFactor:1,mobile:width<768});
     await checkDisabled(width,"/");
+    const hero=await evaluate(`(() => {
+      const image=document.querySelector('picture img');
+      return { current:image?.currentSrc, priority:image?.fetchPriority,
+        requests:performance.getEntriesByType('resource').filter(r=>/hero-airport-/.test(r.name)).map(r=>r.name) };
+    })()`);
+    assert.match(hero.current??"",width<640?/hero-airport-mobile-.*\.webp$/:/hero-airport-desktop-.*\.webp$/);
+    assert.equal(hero.priority,"high");
+    assert.deepEqual([...new Set(hero.requests)],[hero.current],"only selected hero asset may be requested");
+    console.log("PASS responsive hero",width,hero);
     await checkDisabled(width,"/search?from=untrusted&to=untrusted&pax=2&bags=2");
   }
   // Verify hydration, not just SSR: router Link navigation must preserve the document.

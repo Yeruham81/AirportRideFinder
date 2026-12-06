@@ -324,8 +324,19 @@ await withServer({
   assert.equal(tagValue("meta","name","twitter:image","content"),image.href);
   assert.equal(tagValue("meta","property","og:image:type","content"),"image/jpeg");
   assert.equal(tagValue("meta","name","twitter:image:alt","content"),tagValue("meta","property","og:image:alt","content"));
-  const heroTag=[...home.body.matchAll(/<img\b[^>]*>/gi)].map(m=>m[0]).find(tag=>tag.includes(image.pathname));
+  const heroTag=[...home.body.matchAll(/<img\b[^>]*>/gi)].map(m=>m[0]).find(tag=>/hero-airport-desktop-[^"]+\.webp/.test(tag));
   assert.ok(heroTag && /fetchpriority="high"/i.test(heroTag),"SSR hero must be high priority");
+  const mobileTag=[...home.body.matchAll(/<source\b[^>]*>/gi)].map(m=>m[0]).find(tag=>/hero-airport-mobile-[^"]+\.webp/.test(tag));
+  assert.ok(mobileTag && /media="\(max-width: 639px\)"/i.test(mobileTag),"SSR mobile source");
+  for(const [tag,attribute,bytes] of [[heroTag,"src",80352],[mobileTag,"srcset",75386]]) {
+    const path=tag.match(new RegExp('\\b'+attribute+'="([^"]+)"','i'))?.[1];
+    assert.ok(path?.startsWith("/assets/"));
+    const res=await fetch(base+path);
+    assert.equal(res.status,200);
+    assert.match(res.headers.get("content-type")??"",/image\/webp/);
+    // Managed CDN may transform an asset on production, but local build must preserve bytes.
+    assert.equal((await res.arrayBuffer()).byteLength,bytes);
+  }
   const imageResponse=await fetch(base+image.pathname);
   assert.equal(imageResponse.status,200);
   assert.match(imageResponse.headers.get("content-type")??"",/image\/jpeg/);
