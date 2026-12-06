@@ -84,3 +84,16 @@ response payload, or identifier is returned. Existing URL restrictions remain.
 This distinguishes absent fields from invalid URLs, blocked hosts/schemes,
 credential echoes and original-row mismatch. Real cause requires a new manual
 search after deployment. No new environment settings or public activation.
+
+## Intui order-link field casing correction
+Live test: 62 normalized quotes, 62 missing fields. The Travelpayouts
+field table documents intuiUrlOrderSingle, while the linked official
+AR/IG/GEO sample responses use IntuiUrlOrderSingle inside info:
+https://docs.google.com/document/d/1N7qsea2vmqdzQonyZyJcv8zTbPkVCiLFII4-dWw_sNw/edit
+Accept these two exact aliases on the matched row, reject conflicting
+values, retain HTTPS/host/credential restrictions. Official sample also
+shows a literal space in a query value; encode query spaces as %20 only,
+without rewriting the path, parameters or their order. No raw URL is
+exposed. The Travelpayouts partner-link API schema was checked against
+https://support.travelpayouts.com/hc/en-us/articles/25289759198226-API-for-Travelpayouts-partner-links
+Live link presence and conversion remain to be verified after deployment.

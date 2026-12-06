@@ -30,6 +30,24 @@ describe("Intui global query and partner links",()=>{
     expect(extractIntuiBookingCandidates(body,[{...result.offers[0]!,providerOfferId:"wrong"}],"test-key")).toEqual([]);
     expect(extractIntuiBookingCandidates(body,result.offers,"opaque")).toEqual([]);
   });
+  it("accepts the exact capitalized GEO sample field and safely encodes literal query spaces",()=>{
+    const officialStyle="https://en.intui.travel/transfer/p_12345/?transfer_search[NumberOfAdults]=2&pcd_description=Private Sedan&opaque=a%2Bb";
+    const expected=officialStyle.replace("Private Sedan","Private%20Sedan");
+    const {intuiUrlOrderSingle:ignored,...info}=row.info;
+    const fixture={status:"ok",response:{route:{travelling:[{...row,info:{...info,IntuiUrlOrderSingle:officialStyle}}]}}};
+    const result=normalizeIntuiOffers(fixture,query,{searchRef:"test",retrievedAt:now.toISOString(),passengers:2,luggage:2});
+    const diagnostics=emptyBookingLinkDiagnostics();
+    expect(extractIntuiBookingCandidates(fixture,result.offers,"test-key",diagnostics).map(x=>x.orderUrl)).toEqual([expected]);
+    expect(validIntuiOrderUrl(expected)).toBe(expected);
+    expect(validIntuiOrderUrl("https://en.intui.travel/transfer/unsafe path")).toBeNull();
+    expect(validIntuiOrderUrl("https://en.intui.travel/transfer/p_12345/?x=bad\nheader")).toBeNull();
+    expect(Object.values(diagnostics).reduce((a,b)=>a+b,0)).toBe(0);
+    const conflicting={status:"ok",response:{route:{travelling:[{...row,info:{...row.info,IntuiUrlOrderSingle:officialStyle}}]}}};
+    expect(extractIntuiBookingCandidates(conflicting,result.offers,"test-key",diagnostics)).toEqual([]);
+    expect(diagnostics.conflicting_fields).toBe(1);
+    const identical={status:"ok",response:{route:{travelling:[{...row,info:{...row.info,IntuiUrlOrderSingle:order}}]}}};
+    expect(extractIntuiBookingCandidates(identical,result.offers,"test-key").map(x=>x.orderUrl)).toEqual([order]);
+  });
   it("reports only aggregate rejection reasons, never raw URLs or secrets",()=>{
     const cases=[
       [undefined,"missing"],["","empty_or_nonstring"],["bad","invalid_url"],
