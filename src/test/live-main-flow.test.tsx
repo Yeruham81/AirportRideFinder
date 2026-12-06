@@ -44,9 +44,13 @@ import { buildAlpsPublicQuoteUrl } from "@/providers/alps2alps/public-quote";
 import { routeTree } from "@/routeTree.gen";
 import { LIVE_FROM, LIVE_TO } from "./live-fixtures";
 import { commitGlobalSearch } from "@/search/global-search-intent";
+import { requestResultsScroll } from "@/search/results-scroll";
 import { defaultPickupDate } from "@/domain/time";
 
+const scroll=vi.fn();
+const originalScroll=Object.getOwnPropertyDescriptor(Element.prototype,"scrollIntoView");
 beforeEach(() => {
+  Object.defineProperty(Element.prototype,"scrollIntoView",{configurable:true,value:scroll});
   vi.stubGlobal("crypto", webcrypto);
   vi.clearAllMocks();
   mocks.global=false;
@@ -75,6 +79,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  if(originalScroll)Object.defineProperty(Element.prototype,"scrollIntoView",originalScroll);
+  else Reflect.deleteProperty(Element.prototype,"scrollIntoView");
   vi.unstubAllGlobals();
 });
 
@@ -91,6 +97,7 @@ describe("Public homepage to real-data comparison", () => {
     });
     const params={from:from.id,to:to.id,fromq:from.searchQuery,toq:to.searchQuery,date:defaultPickupDate("Europe/Istanbul"),time:"14:00",tz:"Europe/Istanbul",pax:2,bags:2,currency:"EUR"};
     const intent=commitGlobalSearch(params);
+    requestResultsScroll(intent.r);
     expect(Object.keys(intent)).toEqual(["r"]);
     const path="/search?"+new URLSearchParams({r:intent.r!});
     const makeRouter=(url:string)=>createRouter({routeTree,history:createMemoryHistory({initialEntries:[url]}),context:{queryClient:new QueryClient()}});
@@ -98,6 +105,8 @@ describe("Public homepage to real-data comparison", () => {
     await router.load();
     render(<RouterProvider router={router}/>);
     await screen.findByRole("heading",{name:"3 offers"});
+    await waitFor(()=>expect(scroll).toHaveBeenCalledTimes(1));
+    expect(scroll.mock.instances[0]).toBe(document.getElementById("live-results-top"));
     const intui=await screen.findByRole("link",{name:"Book on Intui.travel"});
     expect(intui).toHaveAttribute("href","https://intui.tpk.lv/mock-only");
     expect(screen.getByTestId("gettransfer-starting-price")).toHaveTextContent("From €15");
@@ -112,11 +121,13 @@ describe("Public homepage to real-data comparison", () => {
     expect(screen.getByTestId("gettransfer-starting-price")).toBeInTheDocument();
     expect(screen.queryByTestId("live-offer")).not.toBeInTheDocument();
     expect(mocks.comparison).toHaveBeenCalledOnce();
+    expect(scroll).toHaveBeenCalledTimes(1);
     cleanup();
     const reloaded=makeRouter(path);
     await reloaded.load();
     render(<RouterProvider router={reloaded}/>);
     await screen.findByText("Please start a new search.");
+    expect(scroll).toHaveBeenCalledTimes(1);
     expect(mocks.comparison).toHaveBeenCalledOnce();
     cleanup();
     const old=makeRouter("/search?"+new URLSearchParams(Object.fromEntries(Object.entries(params).map(([k,v])=>[k,String(v)]))));
@@ -181,6 +192,9 @@ describe("Public homepage to real-data comparison", () => {
     expect(mocks.quote).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Search transfers" }));
     await screen.findByRole("heading", { name: "1 offer" });
+    await waitFor(()=>expect(scroll).toHaveBeenCalledTimes(1));
+    expect(scroll.mock.instances[0]).toBe(document.getElementById("live-results-top"));
+    expect(screen.getByRole("heading",{name:"Airport transfer offers"})).toHaveFocus();
     expect(mocks.quote).toHaveBeenCalledOnce();
     expect(mocks.alps).not.toHaveBeenCalled();
     expect(mocks.analytics.mock.calls).toEqual([
@@ -216,6 +230,7 @@ describe("Public homepage to real-data comparison", () => {
       await new Promise((resolve) => setTimeout(resolve, 30));
     });
     expect(mocks.quote).toHaveBeenCalledOnce();
+    expect(scroll).toHaveBeenCalledTimes(1);
     expect(
       screen.queryByText(/sample results|demonstration preview|fictional provider/i),
     ).not.toBeInTheDocument();
