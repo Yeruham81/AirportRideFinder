@@ -18,3 +18,19 @@ with Image.open(source) as original, TemporaryDirectory() as tmp:
                 error=ImageStat.Stat(ImageChops.difference(reference,out.convert("RGB"))).rms
                 mse=sum(x*x for x in error)/3
             print("HERO_CANDIDATE "+json.dumps({"width":width,"height":height,"quality":quality,"bytes":path.stat().st_size,"psnrDb":round(10*log10(255**2/mse),2) if mse else None}))
+
+    # Generate two candidate assets from the same public source, without a
+    # repository write. Mobile crop preserves the existing right anchor.
+    import base64
+    import hashlib
+    for name, reference in [
+        ("hero-airport-desktop.webp", original),
+        ("hero-airport-mobile.webp", original.crop((original.width-1280, 0, original.width, original.height))),
+    ]:
+        target = Path(tmp) / name
+        reference.save(target, format="WEBP", quality=85, method=6)
+        data = target.read_bytes()
+        encoded = base64.b64encode(data).decode("ascii")
+        print("HERO_EXPORT_META " + json.dumps({"name":name,"bytes":len(data),"width":reference.width,"height":reference.height,"sha256":hashlib.sha256(data).hexdigest(),"chunks":(len(encoded)+1999)//2000}))
+        for i in range(0, len(encoded), 2000):
+            print("HERO_EXPORT_CHUNK " + name + " " + str(i//2000) + " " + encoded[i:i+2000])
