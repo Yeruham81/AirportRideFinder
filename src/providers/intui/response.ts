@@ -28,10 +28,13 @@ export function inspectIntuiEnvelope(body:unknown):IntuiEnvelope {
   const wrapper=record(root["response"]);
   if(wrapper){
     let rows:unknown[]|null=null;
-    for(const raw of Object.values(wrapper)){
+    const groups=Object.values(wrapper);
+    let locationOnly=groups.length>0;
+    for(const raw of groups){
       const group=record(raw);
       if(!group)return {kind:"error",reason:"invalid_response_group"};
       const location=record(group["LocationInfo"]);
+      if(!location||Object.keys(group).some(k=>k!=="LocationInfo"))locationOnly=false;
       // Never silently choose between two differently nested quote collections.
       if(location&&Object.hasOwn(location,"travelling"))return {kind:"error",reason:"invalid_response_group"};
       if(Object.hasOwn(group,"travelling")){
@@ -46,7 +49,12 @@ export function inspectIntuiEnvelope(body:unknown):IntuiEnvelope {
           return {kind:"error",reason:"invalid_response_group"};
       }
     }
-    return rows!==null?{kind:"ok",rows}:{kind:"error",reason:"missing_travelling"};
+    if(rows!==null)return {kind:"ok",rows};
+    // Observed successful GEO response: nonempty groups contain only
+    // LocationInfo, with no vehicle arrays or other fields. No quotes were
+    // returned for this request; this is not proof of unavailable inventory.
+    if(root["status"]==="ok"&&locationOnly)return {kind:"ok",rows:[]};
+    return {kind:"error",reason:"missing_travelling"};
   }
   // Legacy documented illustration; maintained for mock compatibility.
   const legacy=record(root["LocationInfo"])?.["travelling"];

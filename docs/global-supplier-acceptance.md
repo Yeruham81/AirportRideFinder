@@ -128,3 +128,13 @@ nonarray travelling, nested travelling under LocationInfo, and multiple
 top-level travelling arrays. Preserve original row positions and link
 validation. The fixture is synthetic and mirrors only observed structure;
 24 raw rows does not establish eligible quote count or attribution.
+
+## Location-only GEO response
+Live diagnostic returned three LocationInfo-only groups with no travelling
+arrays or additional group fields. Treat this specific nonempty status-ok
+shape as no quotes returned, not a provider failure or a guarantee of
+unavailable inventory. Keep missing/empty wrappers, unknown extra fields
+without a travelling array, malformed groups and ambiguous arrays rejected.
+Do not retry automatically, fabricate offers or widen the route. The
+private preview explicitly says no vehicle quotes were returned.
+Documentation: https://support.travelpayouts.com/hc/en-us/articles/360016804119-intui-travel-API

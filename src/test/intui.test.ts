@@ -154,6 +154,22 @@ describe("Intui response parser (fail closed until price contract verified)", ()
     }
     expect(parseIntuiResponse({status:"ok",response:{a:{LocationInfo:{},extra:true},b:{LocationInfo:{},extra:false}}},query).status).toBe("malformed_response");
   });
+  it("classifies the observed location-only GEO response as no returned quotes",()=>{
+    const fixture={status:"ok",response:{
+      a:{LocationInfo:{ResortId:101}},
+      b:{LocationInfo:{ResortId:102}},
+      c:{LocationInfo:{ResortId:103}},
+    }};
+    expect(parseIntuiResponse(fixture,query)).toEqual({status:"no_offers",offers:[],diagnostics:[]});
+    for(const invalid of [
+      {status:"ok",response:{}},
+      {status:"ok",response:{a:{LocationInfo:null}}},
+      {status:"ok",response:{a:{LocationInfo:{},returning:[]}}},
+      {status:"ok",response:{a:{LocationInfo:{travelling:[]}}}},
+      {status:"ok",response:{a:{LocationInfo:{},extra:true}}},
+      {status:"ok",response:{a:{LocationInfo:{},travelling:null}}},
+    ])expect(parseIntuiResponse(invalid,query).status).toBe("malformed_response");
+  });
   it("summarizes response group types without exposing raw field names or values",()=>{
     const fixture={status:"ok",response:{"private-route-id":{LocationInfo:{name:"private-address"},travelling:{"0":{info:{secret:"private-value"}}},"private-extra":true},other:null}};
     const shape=summarizeIntuiResponseShape(fixture);
@@ -239,7 +255,8 @@ describe("Intui server transport (all calls mocked)", () => {
     expect(await check("x".repeat(1_000_001))).toEqual({status:"malformed_response",reason:"response_too_large"});
     expect(await check("{}",{"content-length":"1000001"})).toEqual({status:"malformed_response",reason:"response_too_large"});
     expect(await check(JSON.stringify({status:"ok",response:{a:{travelling:[]},b:{travelling:[]}}}))).toEqual({status:"malformed_response",reason:"ambiguous_travelling_groups"});
-    expect(await check(JSON.stringify({status:"ok",response:{a:{LocationInfo:{}}}}))).toEqual({status:"malformed_response",reason:"missing_travelling"});
+    expect((await check(JSON.stringify({status:"ok",response:{a:{LocationInfo:{}}}}))).status).toBe("no_offers");
+    expect(await check(JSON.stringify({status:"ok",response:{a:{LocationInfo:{},extra:true}}}))).toEqual({status:"malformed_response",reason:"missing_travelling"});
     expect(await check(JSON.stringify({status:"secret-provider-message"}))).toEqual({status:"malformed_response",reason:"unexpected_provider_status"});
   });
   it("returns only sanitized shape details when explicitly requested by private diagnostic",async()=>{
