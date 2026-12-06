@@ -82,6 +82,16 @@ describe("Global comparison with real parsers and mocked upstream HTTP",()=>{
     expect(limited.intui.offers).toHaveLength(1);
     expect(calls("https://gettransfer.com")).toHaveLength(1);
   });
+  it("revalidates missing geocoder pickup timezone using exact server coordinates",async()=>{
+    mock.resolve.mockImplementation(async(p:{id:string})=>p.id===airport.id?{kind:"airport",place:airport}:p.id===hotel.id?{kind:"geoapify",place:{...hotel,timeZone:null}}:{kind:"error"});
+    const reversed={...input,from:input.to,to:input.from};
+    const result=await fetchGlobalComparison(reversed,allowed);
+    expect(mock.zone).toHaveBeenCalledWith(hotel.coords);
+    expect(result.gettransfer.status).toBe("ok");
+    network.mockClear();mock.zone.mockResolvedValue({kind:"error",code:"timezone_unavailable"});
+    expect(await fetchGlobalComparison(reversed,allowed)).toEqual({intui:{status:"error",offers:[]},gettransfer:{status:"error",offers:[]}});
+    expect(network).not.toHaveBeenCalled();
+  });
   it("does not contact suppliers for invalid route, timezone, or disabled search",async()=>{
     for(const request of [{...input,pickupTimeZone:"Europe/London"},{...input,to:input.from},{...input,childSeats:1},{...input,date:"2026-12-01"}]){
       expect((await fetchGlobalComparison(request,allowed)).intui.offers).toEqual([]);

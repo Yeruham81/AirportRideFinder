@@ -17,13 +17,14 @@ export async function fetchGlobalComparison(input:GlobalComparisonInput,allowed:
     intui:empty(allowed.intui?status:"disabled"),gettransfer:empty(allowed.gettransfer?status:"disabled"),
   });
   if(!allowed.intui&&!allowed.gettransfer)return both("disabled");
-  const [from,to]=await Promise.all([resolveGlobalRecord(input.from),resolveGlobalRecord(input.to)]);
+  let [from,to]=await Promise.all([resolveGlobalRecord(input.from),resolveGlobalRecord(input.to)]);
   if(from.kind==="error"||to.kind==="error")return both("unsupported");
   let airportZone:string|null=null;
-  if(from.kind==="airport"){
+  if(from.kind==="airport"||!from.place.timeZone){
     const zone=await lookupManagedCoordinateTimeZone(from.place.coords);
     if(zone.kind!=="ok")return both("error");
-    airportZone=zone.zone;
+    if(from.kind==="airport")airportZone=zone.zone;
+    else from={...from,place:{...from.place,timeZone:zone.zone}};
   }
   const zone=from.kind==="airport"?airportZone:from.place.timeZone;
   if(!zone||zone!==input.pickupTimeZone)return both("unsupported");

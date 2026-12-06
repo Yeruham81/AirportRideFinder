@@ -170,7 +170,7 @@ export function buildLiveRequest(
     return invalid("Choose a valid pickup date and local time.");
   const zone = from.timeZone ?? p.tz;
   if (!zone || !validTransferisePickupZone(zone) || (from.timeZone && p.tz !== from.timeZone))
-    return invalid("Confirm the local time zone at your pickup location.");
+    return invalid("Unable to determine the local time at your pickup location. Please select it again.");
   if (
     isPastPickup(p.date, p.time, zone, now) ||
     Date.parse(`${p.date}T00:00:00Z`) - now.getTime() > 366 * 86400_000

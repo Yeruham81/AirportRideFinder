@@ -4,8 +4,9 @@ import { ArrowLeftRight, Search } from "lucide-react";
 import type { LiveLocation, LiveSearchAvailability } from "@/domain/live";
 import { defaultPickupDate, todayInTimeZone } from "@/domain/time";
 import { TransferiseLocationAutocomplete } from "@/components/transferise/TransferiseLocationAutocomplete";
-import { transferisePickupZoneOptions } from "@/providers/transferise/locations";
+import { validTransferisePickupZone } from "@/providers/transferise/locations";
 import { loadLiveAlpsCatalog, searchLiveLocations } from "@/search/live-locations";
+import { resolveGlobalPickupTimeZone } from "@/search/global-location.functions";
 import { commitGlobalSearch } from "@/search/global-search-intent";
 import { quoteReadyLocation, searchGlobalSuggestions, searchLocalAirports } from "@/search/global-location-ui";
 import {
@@ -33,8 +34,10 @@ export function LiveSearchForm({
   const [to, setTo] = useState<LiveLocation | null>(selected?.to ?? null);
   const [date, setDate] = useState(initial.date ?? defaultPickupDate("UTC"));
   const [time, setTime] = useState(initial.time ?? "14:00");
-  const [timeZone, setTimeZone] = useState(selected?.from.timeZone ?? initial.tz ?? "");
-  const [zones, setZones] = useState<{ value: string; label: string }[]>([]);
+  const [zoneLookup,setZoneLookup]=useState<{place:LiveLocation;zone:string|null}|null>(null);
+  const [zoneAttempt,setZoneAttempt]=useState(0);
+  const knownZone=from?.timeZone&&validTransferisePickupZone(from.timeZone)?from.timeZone:"";
+  const timeZone=knownZone||(zoneLookup?.place===from?zoneLookup?.zone??"":"");
   const [adults, setAdults] = useState(initial.pax ?? 2);
   const [children, setChildren] = useState(initial.children ?? 0);
   const [infants, setInfants] = useState(initial.infants ?? 0);
@@ -46,9 +49,6 @@ export function LiveSearchForm({
   const [feedback, setFeedback] = useState<string | null>(null);
   const [swap, setSwap] = useState(0);
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    setZones(transferisePickupZoneOptions());
-  }, []);
   // Warm the shared catalog on location input focus, not on page load.
   const warmLocationCatalog = useCallback(() => {
     if (availability.enabled && availability.providers.includes("alps2alps")) {
@@ -59,11 +59,20 @@ export function LiveSearchForm({
     if (selected && !edited.current) {
       setFrom(selected.from);
       setTo(selected.to);
-      setTimeZone(selected.from.timeZone ?? initial.tz ?? "");
     }
-  }, [selected, initial.tz]);
+  }, [selected]);
   const preview = availability.globalLocationPreview === true;
   const globalQuotes = preview && availability.globalLocationQuotes === true;
+  useEffect(()=>{
+    setZoneLookup(null);
+    if(!availability.enabled||!globalQuotes||!from?.global||knownZone)return;
+    let active=true;
+    void resolveGlobalPickupTimeZone({data:{id:from.id,query:from.searchQuery,mode:from.global.mode??"autocomplete",
+      ...(from.global.countryBias?{countryBias:from.global.countryBias}:{})}}).then(result=>{
+        if(active)setZoneLookup({place:from,zone:result.kind==="ok"&&validTransferisePickupZone(result.zone)?result.zone:null});
+      }).catch(()=>{if(active)setZoneLookup({place:from,zone:null});});
+    return()=>{active=false;};
+  },[from,knownZone,globalQuotes,availability.enabled,zoneAttempt]);
   const search = useCallback(
     (query: string) => searchLiveLocations(query, availability.providers),
     [availability.providers],
@@ -84,7 +93,7 @@ export function LiveSearchForm({
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || !from || !to || !availability.enabled || !quoteReadyLocation(from, globalQuotes) || !quoteReadyLocation(to, globalQuotes)) return;
+    if (busy || !from || !to || !timeZone || !availability.enabled || !quoteReadyLocation(from, globalQuotes) || !quoteReadyLocation(to, globalQuotes)) return;
     const built = buildLiveRequest(
       {
         from: from.id,
@@ -161,7 +170,6 @@ export function LiveSearchForm({
             onSelected={(place) => {
               edit();
               setFrom(place);
-              setTimeZone(place?.timeZone ?? "");
             }}
           />
           <button
@@ -172,7 +180,6 @@ export function LiveSearchForm({
               edit();
               setFrom(to);
               setTo(from);
-              setTimeZone(to?.timeZone ?? "");
               setSwap((v) => v + 1);
             }}
             className="mx-auto inline-flex size-10 items-center justify-center rounded-full border text-primary disabled:opacity-40 md:mt-7"
@@ -248,27 +255,9 @@ export function LiveSearchForm({
             </select>
           </label>
         </div>
-        {from && !from.timeZone && (
-          <label className="block max-w-lg text-sm font-semibold">
-            Local pickup time zone
-            <select
-              className={input}
-              value={timeZone}
-              required
-              onChange={(event) => {
-                edit();
-                setTimeZone(event.target.value);
-              }}
-            >
-              <option value="">Choose the time zone at pickup</option>
-              {zones.map((zone) => (
-                <option key={zone.value} value={zone.value}>
-                  {zone.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
+        {from&&!timeZone&&!hasPreviewSelection&&(from.global&&globalQuotes?(
+          zoneLookup?.place===from?<p role="status" className="text-sm text-muted-foreground">Unable to determine the pickup time zone. <button type="button" className="font-semibold text-primary underline" onClick={()=>{setZoneLookup(null);setZoneAttempt(n=>n+1);}}>Try again</button></p>:<p role="status" className="text-sm text-muted-foreground">Determining local pickup time…</p>
+        ):<p role="status" className="text-sm text-muted-foreground">Choose another pickup location with a known local time.</p>)}
         <details
           className="rounded-lg border bg-secondary/40 p-3"
           open={children + infants + seats + boosters + skis > 0 || undefined}
@@ -285,9 +274,9 @@ export function LiveSearchForm({
           </div>
         </details>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          {from?.timeZone && (
+          {timeZone && (
             <p className="text-xs text-muted-foreground">
-              Pickup times are local · {from.timeZone.replaceAll("_", " ")}
+              Pickup times are local · {timeZone.replaceAll("_", " ")}
             </p>
           )}
           <button

@@ -1,7 +1,8 @@
-import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent, waitFor, act } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ navigate: vi.fn(), search: vi.fn(), catalog: vi.fn() }));
+const mocks = vi.hoisted(() => ({ navigate: vi.fn(), search: vi.fn(), catalog: vi.fn(), zone:vi.fn() }));
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => mocks.navigate }));
+vi.mock("@/search/global-location.functions",()=>({resolveGlobalPickupTimeZone:mocks.zone}));
 vi.mock("@/search/live-locations", () => ({
   searchLiveLocations: mocks.search,
   loadLiveAlpsCatalog: mocks.catalog,
@@ -15,6 +16,7 @@ const availability = {
 };
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.zone.mockResolvedValue({kind:"ok",zone:"Europe/Istanbul"});
   mocks.catalog.mockResolvedValue({ status: "ok" });
   mocks.navigate.mockResolvedValue(undefined);
   mocks.search.mockImplementation(async (q: string) => ({
@@ -69,6 +71,48 @@ describe("Public airport transfer search form", () => {
     expect(peekGlobalSearch(params.r)?.toq).toBe("Private address");
     expect(takeGlobalSearch(params.r)?.from).toBe(from.id);
     expect(takeGlobalSearch(params.r)).toBeNull();
+  });
+  it("automatically looks up a selected airport, keeps local time, and never shows a zone selector",async()=>{
+    const from={...LIVE_FROM,id:"ourairports|1",timeZone:null,global:{source:"ourairports" as const,countryCode:"tr",coords:{lat:36.9,lng:30.8},precision:"airport_reference"}};
+    const to={...LIVE_TO,id:"geoapify|hotel",global:{source:"geoapify" as const,countryCode:"tr",coords:{lat:36.85,lng:30.7},precision:"point"}};
+    render(<LiveSearchForm availability={{...availability,globalLocationPreview:true,globalLocationQuotes:true}} selected={{from,to}}/>);
+    expect(screen.queryByText("Choose the time zone at pickup")).not.toBeInTheDocument();
+    expect(screen.getByRole("button",{name:"Search transfers"})).toBeDisabled();
+    await screen.findByText("Pickup times are local · Europe/Istanbul");
+    expect(mocks.zone).toHaveBeenCalledOnce();
+    expect(mocks.zone).toHaveBeenCalledWith({data:{id:from.id,query:from.searchQuery,mode:"autocomplete"}});
+    fireEvent.click(screen.getByRole("button",{name:"Search transfers"}));
+    await waitFor(()=>expect(mocks.navigate).toHaveBeenCalledOnce());
+    const id=mocks.navigate.mock.calls[0]?.[0].search.r;
+    expect(takeGlobalSearch(id)).toMatchObject({tz:"Europe/Istanbul",time:"14:00"});
+  });
+  it("ignores stale timezone lookups when swapping pickup and destination",async()=>{
+    const from={...LIVE_FROM,id:"ourairports|1",timeZone:null,global:{source:"ourairports" as const,countryCode:"tr",coords:{lat:36.9,lng:30.8},precision:"airport_reference"}};
+    const to={...LIVE_TO,id:"ourairports|2",name:"Heathrow",label:"Heathrow",timeZone:null,global:{source:"ourairports" as const,countryCode:"gb",coords:{lat:51.47,lng:-0.45},precision:"airport_reference"}};
+    let old!:(x:{kind:string;zone:string})=>void;
+    mocks.zone.mockReturnValueOnce(new Promise(resolve=>{old=resolve;})).mockResolvedValueOnce({kind:"ok",zone:"Europe/London"});
+    render(<LiveSearchForm availability={{...availability,globalLocationPreview:true,globalLocationQuotes:true}} selected={{from,to}}/>);
+    fireEvent.click(screen.getByRole("button",{name:"Swap pickup and destination"}));
+    await screen.findByText("Pickup times are local · Europe/London");
+    await act(async()=>{old({kind:"ok",zone:"Europe/Istanbul"});});
+    expect(screen.getByText("Pickup times are local · Europe/London")).toBeInTheDocument();
+    expect(screen.queryByText("Pickup times are local · Europe/Istanbul")).not.toBeInTheDocument();
+    expect(mocks.zone).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole("button",{name:"Search transfers"}));
+    await waitFor(()=>expect(mocks.navigate).toHaveBeenCalledOnce());
+    expect(takeGlobalSearch(mocks.navigate.mock.calls[0]?.[0].search.r)).toMatchObject({from:to.id,tz:"Europe/London",time:"14:00"});
+  });
+  it("blocks unknown timezone and permits explicit retry, without guessing",async()=>{
+    const from={...LIVE_FROM,id:"ourairports|1",timeZone:null,global:{source:"ourairports" as const,countryCode:"tr",coords:{lat:36.9,lng:30.8},precision:"airport_reference"}};
+    mocks.zone.mockResolvedValueOnce({kind:"error"}).mockResolvedValueOnce({kind:"ok",zone:"Europe/Istanbul"});
+    render(<LiveSearchForm availability={{...availability,globalLocationPreview:true,globalLocationQuotes:true}} selected={{from,to:LIVE_TO}}/>);
+    const retry=await screen.findByRole("button",{name:"Try again"});
+    expect(screen.getByRole("button",{name:"Search transfers"})).toBeDisabled();
+    expect(mocks.navigate).not.toHaveBeenCalled();
+    fireEvent.click(retry);
+    await screen.findByText("Pickup times are local · Europe/Istanbul");
+    expect(screen.getByRole("button",{name:"Search transfers"})).toBeEnabled();
+    expect(mocks.zone).toHaveBeenCalledTimes(2);
   });
   it("does not warm the Alps catalog for a Transferise-only search", () => {
     render(<LiveSearchForm availability={{ enabled: true, providers: ["transferise"] }} />);

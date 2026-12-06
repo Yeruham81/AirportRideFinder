@@ -91,12 +91,14 @@ function SearchPage() {
         });
         return;
       }
-      setSelected({ from, to });
       const built = buildLiveRequest(searchParams, from, to);
       if (built.kind !== "ok") {
         setState({ kind: "error", message: built.message });
         return;
       }
+      // Only reuse the timezone for the exact successfully validated pickup.
+      // The comparison gateway independently rechecks its server coordinates.
+      setSelected({from:{...from,timeZone:built.request.timeZone},to});
       measured = trackTransferEvent({ name: "transfer_search", data: {
         passengers: livePassengerCount(built.request),
         bags: built.request.luggage,
