@@ -6,6 +6,7 @@ import { defaultPickupDate, todayInTimeZone } from "@/domain/time";
 import { TransferiseLocationAutocomplete } from "@/components/transferise/TransferiseLocationAutocomplete";
 import { transferisePickupZoneOptions } from "@/providers/transferise/locations";
 import { loadLiveAlpsCatalog, searchLiveLocations } from "@/search/live-locations";
+import { quoteReadyLocation, searchGlobalSuggestions, searchLocalAirports } from "@/search/global-location-ui";
 import {
   buildLiveRequest,
   liveSearchParams,
@@ -60,10 +61,20 @@ export function LiveSearchForm({
       setTimeZone(selected.from.timeZone ?? initial.tz ?? "");
     }
   }, [selected, initial.tz]);
+  const preview = availability.globalLocationPreview === true;
+  const globalQuotes = preview && availability.globalLocationQuotes === true;
   const search = useCallback(
     (query: string) => searchLiveLocations(query, availability.providers),
     [availability.providers],
   );
+  const pickupSearch = useCallback((query: string) => searchGlobalSuggestions(query, availability.providers, to?.global?.countryCode), [availability.providers, to?.global?.countryCode]);
+  const destinationSearch = useCallback((query: string) => searchGlobalSuggestions(query, availability.providers, from?.global?.countryCode), [availability.providers, from?.global?.countryCode]);
+  const pickupEarly = useCallback((query: string) => searchLocalAirports(query, to?.global?.countryCode), [to?.global?.countryCode]);
+  const destinationEarly = useCallback((query: string) => searchLocalAirports(query, from?.global?.countryCode), [from?.global?.countryCode]);
+  const pickupFallback = useCallback((query: string) => searchGlobalSuggestions(query, availability.providers, to?.global?.countryCode, "forward"), [availability.providers, to?.global?.countryCode]);
+  const destinationFallback = useCallback((query: string) => searchGlobalSuggestions(query, availability.providers, from?.global?.countryCode, "forward"), [availability.providers, from?.global?.countryCode]);
+  const note = (place: LiveLocation) => place.global && !globalQuotes ? "Location preview — quotes not enabled" : null;
+  const hasPreviewSelection = !globalQuotes && (!!from?.global || !!to?.global);
   function edit() {
     edited.current = true;
     setFeedback(null);
@@ -71,7 +82,7 @@ export function LiveSearchForm({
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || !from || !to || !availability.enabled) return;
+    if (busy || !from || !to || !availability.enabled || !quoteReadyLocation(from, globalQuotes) || !quoteReadyLocation(to, globalQuotes)) return;
     const built = buildLiveRequest(
       {
         from: from.id,
@@ -142,7 +153,8 @@ export function LiveSearchForm({
             diagnostics={false}
             onInputChange={edit}
             onInputFocus={warmLocationCatalog}
-            search={search}
+            search={preview ? pickupSearch : search}
+            {...(preview ? { earlySearch: pickupEarly, fallbackSearch: pickupFallback, optionNote: note, cacheContext: to?.global?.countryCode ?? "" } : {})}
             onSelected={(place) => {
               edit();
               setFrom(place);
@@ -173,13 +185,20 @@ export function LiveSearchForm({
             diagnostics={false}
             onInputChange={edit}
             onInputFocus={warmLocationCatalog}
-            search={search}
+            search={preview ? destinationSearch : search}
+            {...(preview ? { earlySearch: destinationEarly, fallbackSearch: destinationFallback, optionNote: note, cacheContext: from?.global?.countryCode ?? "" } : {})}
             onSelected={(place) => {
               edit();
               setTo(place);
             }}
           />
         </div>
+        {preview && (
+          <p className="text-xs text-muted-foreground">
+            Location search by <a href="https://www.geoapify.com/" rel="noopener noreferrer" target="_blank" className="underline">Geoapify</a> · <a href="https://www.openstreetmap.org/copyright" rel="noopener noreferrer" target="_blank" className="underline">OpenStreetMap contributors</a> · <a href="https://ourairports.com/data/" rel="noopener noreferrer" target="_blank" className="underline">OurAirports</a>
+          </p>
+        )}
+        {hasPreviewSelection && <p role="status" className="text-sm text-muted-foreground">This location is available for location testing only. Select a provider location to search prices.</p>}
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
           <label className="block text-sm font-semibold">
             Pickup date
@@ -270,7 +289,7 @@ export function LiveSearchForm({
           )}
           <button
             type="submit"
-            disabled={!from || !to || !timeZone || from.id === to.id || busy}
+            disabled={!from || !to || !timeZone || from.id === to.id || busy || hasPreviewSelection}
             className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary px-6 text-sm font-bold text-primary-foreground disabled:opacity-50 sm:ml-auto sm:w-auto"
           >
             <Search className="size-4" aria-hidden />{" "}
