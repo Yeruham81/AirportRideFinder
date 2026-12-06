@@ -1,0 +1,633 @@
+[
+  {
+    "kind": "airport",
+    "id": "LHR",
+    "query": "Heathrow Airport London",
+    "country": "gb",
+    "lat": 51.47,
+    "lon": -0.454,
+    "radiusKm": 8,
+    "tokens": [
+      "heathrow"
+    ],
+    "prefix": "Heathrow Air"
+  },
+  {
+    "kind": "airport",
+    "id": "BKK",
+    "query": "Suvarnabhumi Airport Bangkok",
+    "country": "th",
+    "lat": 13.69,
+    "lon": 100.75,
+    "radiusKm": 8,
+    "tokens": [
+      "suvarnabhumi"
+    ],
+    "prefix": "Suvarnabhumi"
+  },
+  {
+    "kind": "airport",
+    "id": "HND",
+    "query": "Haneda Airport Tokyo",
+    "country": "jp",
+    "lat": 35.55,
+    "lon": 139.78,
+    "radiusKm": 8,
+    "tokens": [
+      "haneda"
+    ]
+  },
+  {
+    "kind": "airport",
+    "id": "JFK",
+    "query": "John F Kennedy International Airport New York",
+    "country": "us",
+    "lat": 40.64,
+    "lon": -73.78,
+    "radiusKm": 8,
+    "tokens": [
+      "kennedy"
+    ]
+  },
+  {
+    "kind": "airport",
+    "id": "CPT",
+    "query": "Cape Town International Airport",
+    "country": "za",
+    "lat": -33.97,
+    "lon": 18.6,
+    "radiusKm": 8,
+    "tokens": [
+      "cape town",
+      "airport"
+    ]
+  },
+  {
+    "kind": "airport",
+    "id": "GVA",
+    "query": "Geneva Airport",
+    "country": "ch",
+    "lat": 46.24,
+    "lon": 6.11,
+    "radiusKm": 5,
+    "tokens": [
+      "geneva",
+      "airport"
+    ],
+    "prefix": "Geneva Air"
+  },
+  {
+    "kind": "airport",
+    "id": "AYT",
+    "query": "Antalya Airport",
+    "country": "tr",
+    "lat": 36.9,
+    "lon": 30.8,
+    "radiusKm": 5,
+    "tokens": [
+      "antalya",
+      "airport"
+    ]
+  },
+  {
+    "kind": "airport",
+    "id": "CUZ",
+    "query": "Alejandro Velasco Astete International Airport Cusco",
+    "country": "pe",
+    "lat": -13.54,
+    "lon": -71.94,
+    "radiusKm": 6,
+    "tokens": [
+      "velasco astete"
+    ]
+  },
+  {
+    "kind": "airport",
+    "id": "KTM",
+    "query": "Tribhuvan International Airport Kathmandu",
+    "country": "np",
+    "lat": 27.7,
+    "lon": 85.36,
+    "radiusKm": 6,
+    "tokens": [
+      "tribhuvan"
+    ]
+  },
+  {
+    "kind": "airport",
+    "id": "OOL",
+    "query": "Gold Coast Airport Coolangatta",
+    "country": "au",
+    "lat": -28.16,
+    "lon": 153.5,
+    "radiusKm": 6,
+    "tokens": [
+      "gold coast",
+      "airport"
+    ]
+  },
+  {
+    "kind": "hotel",
+    "id": "Rixos Antalya",
+    "query": "Rixos Downtown Antalya Hotel",
+    "country": "tr",
+    "lat": 36.89,
+    "lon": 30.68,
+    "radiusKm": 5,
+    "tokens": [
+      "rixos",
+      "downtown"
+    ],
+    "prefix": "Rixos Downtown"
+  },
+  {
+    "kind": "hotel",
+    "id": "Mandarin Bangkok",
+    "query": "Mandarin Oriental Bangkok Hotel",
+    "country": "th",
+    "lat": 13.72,
+    "lon": 100.51,
+    "radiusKm": 4,
+    "tokens": [
+      "mandarin",
+      "oriental"
+    ],
+    "prefix": "Mandarin Oriental Bang"
+  },
+  {
+    "kind": "hotel",
+    "id": "Sofitel Mumbai",
+    "query": "Sofitel Mumbai BKC",
+    "country": "in",
+    "lat": 19.07,
+    "lon": 72.86,
+    "radiusKm": 5,
+    "tokens": [
+      "sofitel",
+      "bkc"
+    ]
+  },
+  {
+    "kind": "hotel",
+    "id": "Tokyo Park Hyatt",
+    "query": "Park Hyatt Tokyo",
+    "country": "jp",
+    "lat": 35.685,
+    "lon": 139.691,
+    "radiusKm": 3,
+    "tokens": [
+      "park",
+      "hyatt"
+    ]
+  },
+  {
+    "kind": "hotel",
+    "id": "Seoul Shilla",
+    "query": "The Shilla Seoul Hotel",
+    "country": "kr",
+    "lat": 37.56,
+    "lon": 127.01,
+    "radiusKm": 4,
+    "tokens": [
+      "shilla"
+    ]
+  },
+  {
+    "kind": "hotel",
+    "id": "Geneva Cornavin",
+    "query": "Hotel Cornavin Geneva",
+    "country": "ch",
+    "lat": 46.21,
+    "lon": 6.14,
+    "radiusKm": 3,
+    "tokens": [
+      "cornavin"
+    ]
+  },
+  {
+    "kind": "hotel",
+    "id": "Chamonix Heliopic",
+    "query": "Heliopic Hotel Chamonix",
+    "country": "fr",
+    "lat": 45.92,
+    "lon": 6.87,
+    "radiusKm": 3,
+    "tokens": [
+      "heliopic"
+    ]
+  },
+  {
+    "kind": "hotel",
+    "id": "Lisbon Mundial",
+    "query": "Hotel Mundial Lisbon",
+    "country": "pt",
+    "lat": 38.714,
+    "lon": -9.138,
+    "radiusKm": 3,
+    "tokens": [
+      "mundial"
+    ]
+  },
+  {
+    "kind": "hotel",
+    "id": "London Savoy",
+    "query": "The Savoy Hotel London",
+    "country": "gb",
+    "lat": 51.51,
+    "lon": -0.12,
+    "radiusKm": 3,
+    "tokens": [
+      "savoy"
+    ]
+  },
+  {
+    "kind": "hotel",
+    "id": "NYC Pod",
+    "query": "Pod 39 Hotel New York",
+    "country": "us",
+    "lat": 40.75,
+    "lon": -73.98,
+    "radiusKm": 4,
+    "tokens": [
+      "pod",
+      "39"
+    ]
+  },
+  {
+    "kind": "hotel",
+    "id": "Mexico Zocalo",
+    "query": "Zocalo Central Hotel Mexico City",
+    "country": "mx",
+    "lat": 19.43,
+    "lon": -99.13,
+    "radiusKm": 4,
+    "tokens": [
+      "zocalo",
+      "central"
+    ]
+  },
+  {
+    "kind": "hotel",
+    "id": "Lima Antigua",
+    "query": "Antigua Miraflores Hotel Lima",
+    "country": "pe",
+    "lat": -12.12,
+    "lon": -77.03,
+    "radiusKm": 4,
+    "tokens": [
+      "antigua",
+      "miraflores"
+    ]
+  },
+  {
+    "kind": "hotel",
+    "id": "Nairobi Sarova",
+    "query": "Sarova Stanley Hotel Nairobi",
+    "country": "ke",
+    "lat": -1.28,
+    "lon": 36.82,
+    "radiusKm": 4,
+    "tokens": [
+      "sarova",
+      "stanley"
+    ]
+  },
+  {
+    "kind": "hotel",
+    "id": "Marrakech Mamounia",
+    "query": "La Mamounia Hotel Marrakech",
+    "country": "ma",
+    "lat": 31.62,
+    "lon": -8,
+    "radiusKm": 4,
+    "tokens": [
+      "mamounia"
+    ]
+  },
+  {
+    "kind": "hotel",
+    "id": "Sydney Fullerton",
+    "query": "The Fullerton Hotel Sydney",
+    "country": "au",
+    "lat": -33.87,
+    "lon": 151.21,
+    "radiusKm": 4,
+    "tokens": [
+      "fullerton"
+    ],
+    "prefix": "Fullerton Hotel Syd"
+  },
+  {
+    "kind": "city",
+    "id": "Bangkok",
+    "query": "Bangkok Thailand",
+    "country": "th",
+    "lat": 13.76,
+    "lon": 100.5,
+    "radiusKm": 40,
+    "tokens": [
+      "bangkok"
+    ]
+  },
+  {
+    "kind": "city",
+    "id": "London",
+    "query": "London United Kingdom",
+    "country": "gb",
+    "lat": 51.51,
+    "lon": -0.13,
+    "radiusKm": 35,
+    "tokens": [
+      "london"
+    ]
+  },
+  {
+    "kind": "city",
+    "id": "Chamonix",
+    "query": "Chamonix Mont Blanc France",
+    "country": "fr",
+    "lat": 45.92,
+    "lon": 6.87,
+    "radiusKm": 12,
+    "tokens": [
+      "chamonix"
+    ]
+  },
+  {
+    "kind": "city",
+    "id": "Antalya",
+    "query": "Antalya Turkey",
+    "country": "tr",
+    "lat": 36.89,
+    "lon": 30.7,
+    "radiusKm": 25,
+    "tokens": [
+      "antalya"
+    ]
+  },
+  {
+    "kind": "city",
+    "id": "Kyoto",
+    "query": "Kyoto Japan",
+    "country": "jp",
+    "lat": 35.01,
+    "lon": 135.77,
+    "radiusKm": 30,
+    "tokens": [
+      "kyoto"
+    ]
+  },
+  {
+    "kind": "city",
+    "id": "Kathmandu",
+    "query": "Kathmandu Nepal",
+    "country": "np",
+    "lat": 27.71,
+    "lon": 85.32,
+    "radiusKm": 20,
+    "tokens": [
+      "kathmandu"
+    ]
+  },
+  {
+    "kind": "city",
+    "id": "Nairobi",
+    "query": "Nairobi Kenya",
+    "country": "ke",
+    "lat": -1.29,
+    "lon": 36.82,
+    "radiusKm": 30,
+    "tokens": [
+      "nairobi"
+    ]
+  },
+  {
+    "kind": "city",
+    "id": "Cusco",
+    "query": "Cusco Peru",
+    "country": "pe",
+    "lat": -13.52,
+    "lon": -71.97,
+    "radiusKm": 20,
+    "tokens": [
+      "cusco"
+    ]
+  },
+  {
+    "kind": "city",
+    "id": "Melbourne",
+    "query": "Melbourne Australia",
+    "country": "au",
+    "lat": -37.81,
+    "lon": 144.96,
+    "radiusKm": 40,
+    "tokens": [
+      "melbourne"
+    ]
+  },
+  {
+    "kind": "city",
+    "id": "Mexico City",
+    "query": "Mexico City Mexico",
+    "country": "mx",
+    "lat": 19.43,
+    "lon": -99.13,
+    "radiusKm": 40,
+    "tokens": [
+      "mexico"
+    ]
+  },
+  {
+    "kind": "station",
+    "id": "London St Pancras",
+    "query": "St Pancras International Station London",
+    "country": "gb",
+    "lat": 51.53,
+    "lon": -0.126,
+    "radiusKm": 2,
+    "tokens": [
+      "pancras"
+    ],
+    "prefix": "St Pancras"
+  },
+  {
+    "kind": "station",
+    "id": "Paris Gare du Nord",
+    "query": "Gare du Nord Paris",
+    "country": "fr",
+    "lat": 48.88,
+    "lon": 2.355,
+    "radiusKm": 2,
+    "tokens": [
+      "gare du nord"
+    ]
+  },
+  {
+    "kind": "station",
+    "id": "Tokyo Station",
+    "query": "Tokyo Station Marunouchi",
+    "country": "jp",
+    "lat": 35.68,
+    "lon": 139.77,
+    "radiusKm": 2,
+    "tokens": [
+      "tokyo",
+      "station"
+    ]
+  },
+  {
+    "kind": "station",
+    "id": "Bangkok Krung Thep",
+    "query": "Krung Thep Aphiwat Central Terminal Bangkok",
+    "country": "th",
+    "lat": 13.8,
+    "lon": 100.55,
+    "radiusKm": 3,
+    "tokens": [
+      "aphiwat"
+    ]
+  },
+  {
+    "kind": "station",
+    "id": "Mumbai CSMT",
+    "query": "Chhatrapati Shivaji Maharaj Terminus Mumbai",
+    "country": "in",
+    "lat": 18.94,
+    "lon": 72.835,
+    "radiusKm": 3,
+    "tokens": [
+      "shivaji",
+      "terminus"
+    ]
+  },
+  {
+    "kind": "station",
+    "id": "NY Grand Central",
+    "query": "Grand Central Terminal New York",
+    "country": "us",
+    "lat": 40.752,
+    "lon": -73.977,
+    "radiusKm": 2,
+    "tokens": [
+      "grand central"
+    ]
+  },
+  {
+    "kind": "station",
+    "id": "Sydney Central",
+    "query": "Central Station Sydney",
+    "country": "au",
+    "lat": -33.883,
+    "lon": 151.206,
+    "radiusKm": 2,
+    "tokens": [
+      "central",
+      "station"
+    ]
+  },
+  {
+    "kind": "address",
+    "id": "London Baker Street",
+    "query": "221B Baker Street London",
+    "country": "gb",
+    "lat": 51.524,
+    "lon": -0.159,
+    "radiusKm": 2,
+    "tokens": [
+      "baker street"
+    ],
+    "house": "221b"
+  },
+  {
+    "kind": "address",
+    "id": "Paris Rivoli",
+    "query": "99 Rue de Rivoli Paris",
+    "country": "fr",
+    "lat": 48.861,
+    "lon": 2.335,
+    "radiusKm": 2,
+    "tokens": [
+      "rue de rivoli"
+    ],
+    "house": "99"
+  },
+  {
+    "kind": "address",
+    "id": "NYC Fifth",
+    "query": "350 Fifth Avenue New York",
+    "country": "us",
+    "lat": 40.748,
+    "lon": -73.985,
+    "radiusKm": 2,
+    "tokens": [
+      "fifth avenue|5th avenue"
+    ],
+    "prefix": "350 Fifth Ave",
+    "house": "350"
+  },
+  {
+    "kind": "address",
+    "id": "Sydney George",
+    "query": "1 George Street Sydney",
+    "country": "au",
+    "lat": -33.86,
+    "lon": 151.21,
+    "radiusKm": 3,
+    "tokens": [
+      "george street"
+    ],
+    "house": "1"
+  },
+  {
+    "kind": "address",
+    "id": "Berlin Unter den Linden",
+    "query": "77 Unter den Linden Berlin",
+    "country": "de",
+    "lat": 52.516,
+    "lon": 13.38,
+    "radiusKm": 2,
+    "tokens": [
+      "unter den linden"
+    ],
+    "house": "77"
+  },
+  {
+    "kind": "address",
+    "id": "Singapore Orchard",
+    "query": "320 Orchard Road Singapore",
+    "country": "sg",
+    "lat": 1.3,
+    "lon": 103.83,
+    "radiusKm": 3,
+    "tokens": [
+      "orchard road"
+    ],
+    "house": "320"
+  },
+  {
+    "kind": "address",
+    "id": "Cape Town Long",
+    "query": "210 Long Street Cape Town",
+    "country": "za",
+    "lat": -33.925,
+    "lon": 18.416,
+    "radiusKm": 3,
+    "tokens": [
+      "long street"
+    ],
+    "house": "210"
+  },
+  {
+    "kind": "address",
+    "id": "Buenos Aires Florida",
+    "query": "100 Florida Buenos Aires",
+    "country": "ar",
+    "lat": -34.606,
+    "lon": -58.375,
+    "radiusKm": 3,
+    "tokens": [
+      "florida"
+    ],
+    "house": "100"
+  }
+]
