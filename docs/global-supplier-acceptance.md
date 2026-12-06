@@ -1,0 +1,56 @@
+# Private global acceptance test
+
+PR 47 plus the private Global supplier diagnostics panel on /intui-preview.
+No new public supplier or public search opt-in is enabled by this change.
+The client POST status and all private search handlers independently check
+canonical origin/host, managed runtime, configuration, signed session and
+appropriate durable quota. The private geocoding readiness no longer depends
+on enabling public global UI. No automatic quote calls on page load, input
+changes or status checks. A signed operator explicitly clicks a supplier test.
+
+## Server-only settings (do not put secrets in source/chat)
+Keep ARF_GLOBAL_LOCATION_UI_ENABLED=false,
+ARF_GLOBAL_LOCATION_QUOTES_ENABLED=false and
+ARF_MANAGED_GETTRANSFER_STARTING_PRICES_ENABLED=false.
+For the private test only configure:
+- ARF_GEOAPIFY_ENABLED=true and GEOAPIFY_API_KEY (rotate test key first).
+- ARF_MANAGED_INTUI_DIAGNOSTIC_ENABLED=true, INTUI_PREVIEW_ENABLED=true,
+  INTUI_LIVE_ENABLED=true, INTUI_API_KEY.
+- INTUI_PREVIEW_ACCESS_PASSWORD (>=24 chars) and
+  INTUI_PREVIEW_SESSION_SECRET (different, >=32 chars).
+- For Intui link conversion, ARF_INTUI_TP_LINK_DIAGNOSTIC_ENABLED=true,
+  TRAVELPAYOUTS_API_TOKEN and TRAVELPAYOUTS_MARKER. Project 612294 and
+  sub_id arf_search are fixed. Use secure server settings, not VITE vars.
+- Optional GetTransfer private test: ARF_MANAGED_GETTRANSFER_DIAGNOSTIC_ENABLED=true,
+  GETTRANSFER_PRODUCTION_PREVIEW_ENABLED=true, GETTRANSFER_PRODUCTION_TOKEN.
+- Existing managed private SQLite path and HMAC secret must be operational.
+
+These settings require a reviewed deployment and operator approval. Do not
+enable credentials on an untrusted preview host. The canonical host gate
+precludes arbitrary Hostinger staging domains. Confirm private no-store
+delivery and provider permission before requesting real quotes.
+
+## Acceptance procedure
+Use the panel at https://www.airportridefinder.com/intui-preview after a
+reviewed deployment. Unlock, choose actual desired pickup/destination from
+suggestions, date/time >=6h future (5-minute increments), adult count, bags,
+EUR/USD. Test each supplier explicitly. Follow the provider link manually
+only to inspect the landing page, never place a booking to test commissions.
+GetTransfer tests must be real operator-initiated searches, never scheduled
+price collection. Do not cache prices.
+
+Suggested manual cases (not automated): LHR to central London, AYT to Rixos
+Downtown Antalya, GVA to Chamonix (ordinary bags), BKK to Bangkok hotel,
+JFK to Manhattan, CDG to Paris hotel. Record identity, currency, counts,
+elapsed time, and whether converted Intui links preserve itinerary and
+vehicle, without raw secrets or personal trip details in logs.
+Negative cases: identical locations, unsupported currency/extra, unavailable
+timezone, no quotes, invalid/expired session, quota exhaustion, failed
+conversion. Confirm no raw/untracked order links enter public results.
+No link is a proof of actual commission payment. Confirm attribution with
+Travelpayouts reporting and provider-specific production approval.
+
+Before public activation, still implement Intui public adapter/quote
+presentation and integrate GetTransfer starting prices into the main user
+search (after explicit review). Verify canonical/legacy search regressions
+and privacy requirements. Close obsolete cumulative PRs only after review.
