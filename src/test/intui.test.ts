@@ -5,7 +5,7 @@ import { getAdapters } from "@/providers/registry";
 import { createIntuiAdapter } from "@/providers/intui/adapter.server";
 import { fetchIntuiGetAvailCar, INTUI_GET_AVAIL_CAR_URL } from "@/providers/intui/client.server";
 import { buildIntuiGeoRequest } from "@/providers/intui/request";
-import { parseIntuiResponse, summarizeIntuiResponseShape } from "@/providers/intui/response";
+import { parseIntuiResponse, summarizeIntuiResponseShape, selectIntuiAirportGroup } from "@/providers/intui/response";
 
 const pickup = LOCATIONS.find((l) => l.id === "lhr")!;
 const dropoff = LOCATIONS.find((l) => l.id === "central-london")!;
@@ -180,6 +180,32 @@ describe("Intui response parser (fail closed until price contract verified)", ()
     expect(JSON.stringify(shape)).not.toContain("private-");
     expect(summarizeIntuiResponseShape({response:Object.fromEntries(Array.from({length:30},(_,i)=>[String(i),null]))}).groups).toHaveLength(20);
   });
+  it("selects the sole explicitly matching airport, never the largest priced group",()=>{
+    const rows=(n:number)=>Array.from({length:n},()=>({info:{maxpax:4,luggage:2}}));
+    const first={LocationInfo:{StationType:"AIR",StationCode:"ORY"},travelling:rows(4)};
+    const second={LocationInfo:{StationType:"AIR",StationCode:"CDG"},travelling:rows(4)};
+    const third={LocationInfo:{StationType:"AIR",StationCode:"BVA"},travelling:rows(48)};
+    const fixture={status:"ok",response:{a:first,b:second,c:third}};
+    const selected=selectIntuiAirportGroup(fixture,"CDG");
+    expect(selected.selection).toEqual({selectedGroup:2,totalGroups:3,rawRowCount:4});
+    const parsed=parseIntuiResponse(selected.body,query);
+    expect(parsed.status).toBe("unverified_price_contract");
+    if(parsed.status==="unverified_price_contract")expect(parsed.omittedCount).toBe(4);
+    for(const changed of [
+      {...third,LocationInfo:{StationType:"AIR",StationCode:"CDG"}},
+      {...third,LocationInfo:{StationType:"AIR"}},
+      {...third,LocationInfo:{StationType:"unknown",StationCode:"BVA"}},
+      {...third,travelling:null},
+      {...third,LocationInfo:{StationType:"AIR",StationCode:"BVA",travelling:[]}},
+    ]){
+      const ambiguous={status:"ok",response:{a:first,b:second,c:changed}};
+      expect(selectIntuiAirportGroup(ambiguous,"CDG").body).toBe(ambiguous);
+      expect(parseIntuiResponse(ambiguous,query).status).toBe("malformed_response");
+    }
+    expect(selectIntuiAirportGroup(fixture,undefined).body).toBe(fixture);
+    expect(selectIntuiAirportGroup(fixture,"LHR").body).toBe(fixture);
+    expect(summarizeIntuiResponseShape(fixture,"CDG",query).groups.map(g=>g.airportMatch)).toEqual(["different_airport","match","different_airport"]);
+  });
   it("rejects ambiguous response groups without selecting the wrong route", () => {
     const body = {
       status: "ok",
@@ -266,6 +292,21 @@ describe("Intui server transport (all calls mocked)", () => {
     expect(JSON.stringify(result)).not.toContain("secretRoute");
     expect(JSON.stringify(result)).not.toContain("private-address");
     expect(await fetchIntuiGetAvailCar(query,{env:liveEnv,fetchImpl:mockJson(200,fixture)})).toEqual({status:"malformed_response",reason:"invalid_response_group"});
+  });
+  it("uses the same selected airport group for normalization and booking candidates",async()=>{
+    const makeRow=(id:string,price:number)=>({info:{productid:id,vehicle_type:"private",perperson:false,maxpax:4,luggage:3,vehicle_class:"Standard",type_vehicle:"Sedan",IntuiUrlOrderSingle:"https://en.intui.travel/transfer/"+id+"/"},pricing:{allprice:{USD:price}}});
+    const fixture={status:"ok",response:{
+      other:{LocationInfo:{StationType:"AIR",StationCode:"ORY"},travelling:[makeRow("other",1)]},
+      selected:{LocationInfo:{StationType:"AIR",StationCode:"CDG"},travelling:[{...makeRow("omitted",2),info:{...makeRow("omitted",2).info,luggage:0}},makeRow("wanted",45)]},
+    }};
+    const observer=vi.fn();
+    const result=await fetchIntuiGetAvailCar(query,{env:liveEnv,fetchImpl:mockJson(200,fixture),expectedAirportIata:"CDG",normalization:{searchRef:"route",retrievedAt:"2026-12-06T00:00:00Z",passengers:2,luggage:2},onBookingCandidates:observer});
+    expect(result).toMatchObject({status:"ok",airportGroupSelection:{selectedGroup:2,totalGroups:2,rawRowCount:2},offers:[{id:"intui:route:1",providerOfferId:"wanted",price:{quotedPrice:{minor:4500}}}]});
+    expect(observer).toHaveBeenCalledTimes(1);
+    expect(observer.mock.calls[0]?.[0]).toMatchObject([{orderUrl:"https://en.intui.travel/transfer/wanted/"}]);
+    expect(JSON.stringify(result)).not.toContain("https://");
+    const unknown=await fetchIntuiGetAvailCar(query,{env:liveEnv,fetchImpl:mockJson(200,fixture),expectedAirportIata:"LHR",includeResponseShape:true});
+    expect(unknown).toMatchObject({status:"malformed_response",reason:"ambiguous_travelling_groups",responseShape:{groups:[{airportMatch:"different_airport"},{airportMatch:"different_airport"}]}});
   });
   it("does not register Intui in the four-provider demonstration", async () => {
     expect(getAdapters()).toHaveLength(4);

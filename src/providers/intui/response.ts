@@ -60,6 +60,55 @@ export function inspectIntuiEnvelope(body:unknown):IntuiEnvelope {
   const legacy=record(root["LocationInfo"])?.["travelling"];
   return Array.isArray(legacy)?{kind:"ok",rows:legacy}:{kind:"error",reason:"missing_travelling"};
 }
+type AirportMatch="match"|"different_airport"|"non_air_station"|"unknown";
+function stationKind(location:Record<string,unknown>|null):"AIR"|"STN"|"BUS"|"PRT"|"unknown" {
+  const value=location?.["StationType"];
+  return value==="AIR"||value==="STN"||value==="BUS"||value==="PRT"?value:"unknown";
+}
+function airportMatch(location:Record<string,unknown>|null,expected:string|undefined):AirportMatch {
+  if(!expected||! /^[A-Z]{3}$/.test(expected))return "unknown";
+  const type=stationKind(location),code=location?.["StationCode"];
+  if(type==="STN"||type==="BUS"||type==="PRT")return "non_air_station";
+  if(type!=="AIR"||typeof code!=="string"||! /^[A-Z]{3}$/.test(code))return "unknown";
+  return code===expected?"match":"different_airport";
+}
+export interface IntuiAirportGroupSelection {selectedGroup:number;totalGroups:number;rawRowCount:number}
+/** Only disambiguate multi-array GEO replies using the independently resolved
+ * airport. Never select by row count, price, order or destination centroid.
+ * A second group for the same airport or an unidentified group remains ambiguous.
+ */
+export function selectIntuiAirportGroup(body:unknown,expectedAirportIata:string|undefined):{body:unknown;selection?:IntuiAirportGroupSelection}{
+  const root=record(body),wrapper=record(root?.["response"]);
+  if(root?.["status"]!=="ok"||!wrapper||!expectedAirportIata||! /^[A-Z]{3}$/.test(expectedAirportIata))return {body};
+  const groups=Object.entries(wrapper);
+  const priced:{key:string;group:Record<string,unknown>;index:number;match:AirportMatch;rows:unknown[]}[]=[];
+  for(const [index,[key,raw]] of groups.entries()){
+    const group=record(raw),location=record(group?.["LocationInfo"]);
+    if(!group||!location||Object.hasOwn(location,"travelling"))return {body};
+    if(!Object.hasOwn(group,"travelling"))continue;
+    if(!Array.isArray(group["travelling"]))return {body};
+    priced.push({key,group,index,match:airportMatch(location,expectedAirportIata),rows:group["travelling"]});
+  }
+  if(priced.length<2)return {body};
+  const matching=priced.filter(g=>g.match==="match");
+  if(matching.length!==1||priced.some(g=>g.match==="unknown"))return {body};
+  const selected=matching[0]!;
+  return {body:{...root,response:Object.fromEntries([[selected.key,selected.group]])},
+    selection:{selectedGroup:selected.index+1,totalGroups:groups.length,rawRowCount:selected.rows.length}};
+}
+function centerDistanceKm(location:Record<string,unknown>|null,query:IntuiGeoRequest|undefined):number|null {
+  if(!query||!location)return null;
+  const coordinate=(v:unknown,max:number):number|null=>{
+    const n=typeof v==="number"?v:typeof v==="string"&&/^-?\d+(?:\.\d+)?$/.test(v)?Number(v):NaN;
+    return Number.isFinite(n)&&Math.abs(n)<=max?n:null;
+  };
+  const lat=coordinate(location["ResortCenterLatitude"],90),lng=coordinate(location["ResortCenterLongitude"],180);
+  if(lat===null||lng===null)return null;
+  const rad=Math.PI/180,dy=(lat-query.gpsLatEnd)*rad,dx=(lng-query.gpsLngEnd)*rad;
+  const a=Math.sin(dy/2)**2+Math.cos(lat*rad)*Math.cos(query.gpsLatEnd*rad)*Math.sin(dx/2)**2;
+  const km=6371*2*Math.asin(Math.sqrt(Math.min(1,Math.max(0,a))));
+  return Number.isFinite(km)?Math.round(km*10)/10:null;
+}
 // Private diagnostic only: fixed schema, bounded group count, no dynamic
 // keys, values, route identifiers, URLs, coordinates or credentials.
 type JsonShape = "missing"|"null"|"array"|"object"|"string"|"number"|"boolean"|"other";
@@ -75,7 +124,7 @@ function indexedObject(v:unknown):boolean {
   const keys=Object.keys(obj);
   return keys.length>0&&keys.every(k=>/^(0|[1-9]\d{0,8})$/.test(k));
 }
-export function summarizeIntuiResponseShape(body:unknown){
+export function summarizeIntuiResponseShape(body:unknown,expectedAirportIata?:string,query?:IntuiGeoRequest){
   const root=record(body);
   const wrapper=root?.["response"];
   const groups=record(wrapper)?Object.values(record(wrapper)!):Array.isArray(wrapper)?wrapper:[];
@@ -87,7 +136,7 @@ export function summarizeIntuiResponseShape(body:unknown){
       const travelling=group?.["travelling"];
       const location=group?.["LocationInfo"];
       return {type:jsonShape(raw),fieldCount:group?Object.keys(group).length:0,
-        locationInfoType:jsonShape(location),travellingType:jsonShape(travelling),
+        locationInfoType:jsonShape(location),stationType:stationKind(record(location)),airportMatch:airportMatch(record(location),expectedAirportIata),destinationCenterDistanceKm:centerDistanceKm(record(location),query),travellingType:jsonShape(travelling),
         travellingCount:Array.isArray(travelling)?travelling.length:record(travelling)?Object.keys(record(travelling)!).length:0,
         travellingIndexedObject:indexedObject(travelling),
         nestedTravellingType:jsonShape(record(location)?.["travelling"]),

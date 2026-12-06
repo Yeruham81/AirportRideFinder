@@ -9,7 +9,7 @@
  * The documentation labels the search method GET but the concrete PHP example
  * sends JSON via POST with "apikey" in the body; this client follows that example.
  */
-import { parseIntuiResponse, inspectIntuiEnvelope, summarizeIntuiResponseShape, type IntuiResponseShape, type IntuiEnvelopeFailure, type IntuiParseResult } from "./response";
+import { parseIntuiResponse, inspectIntuiEnvelope, summarizeIntuiResponseShape, selectIntuiAirportGroup, type IntuiAirportGroupSelection, type IntuiResponseShape, type IntuiEnvelopeFailure, type IntuiParseResult } from "./response";
 import type { IntuiGeoRequest } from "./request";
 import { normalizeIntuiOffers, type IntuiNormalizationContext } from "./normalize";
 import { extractIntuiBookingCandidates, emptyBookingLinkDiagnostics, type BookingLinkDiagnostics, type IntuiBookingCandidate } from "./booking-candidates.server";
@@ -29,7 +29,7 @@ export type IntuiTransportResult =
   | { status: "rate_limited"; retryAfterSeconds: number | null }
   | { status: "http_error"; httpStatus: number }
   | { status: "no_offers" | "unverified_price_contract"; data: IntuiParseResult }
-  | { status: "ok"; offers: NormalizedTransferOffer[]; omittedCount: number };
+  | { status: "ok"; offers: NormalizedTransferOffer[]; omittedCount: number; airportGroupSelection?:IntuiAirportGroupSelection };
 
 /**
  * No default config enables this function. Tests inject a fake environment and
@@ -45,6 +45,8 @@ export async function fetchIntuiGetAvailCar(
     signal?: AbortSignal | undefined;
     /** Internal server-only observer. Never include raw URLs in the legacy result. */
     includeResponseShape?: boolean;
+    /** Independently resolved server-side IATA; not user-supplied response metadata. */
+    expectedAirportIata?:string;
     onBookingCandidates?: (candidates: IntuiBookingCandidate[], diagnostics: BookingLinkDiagnostics) => void;
   } = {},
 ): Promise<IntuiTransportResult> {
@@ -120,13 +122,15 @@ export async function fetchIntuiGetAvailCar(
     } catch {
       return { status: "malformed_response",reason:"invalid_json" };
     }
+    const selection=selectIntuiAirportGroup(body,options.expectedAirportIata);
+    body=selection.body;
     const parsed = parseIntuiResponse(body, request);
     if (parsed.status === "authorization_error") return { status: "unauthorized" };
     if (parsed.status === "wrong_params") return { status: "wrong_params" };
     if(parsed.status==="malformed_response"){
       const root=body!==null&&typeof body==="object"&&!Array.isArray(body)?body as Record<string,unknown>:null;
       const envelope=inspectIntuiEnvelope(body);
-      return {status:"malformed_response",reason:!root?"invalid_response_root":root["status"]!=="ok"?"unexpected_provider_status":envelope.kind==="error"?envelope.reason:"invalid_response_root",...(options.includeResponseShape?{responseShape:summarizeIntuiResponseShape(body)}:{})};
+      return {status:"malformed_response",reason:!root?"invalid_response_root":root["status"]!=="ok"?"unexpected_provider_status":envelope.kind==="error"?envelope.reason:"invalid_response_root",...(options.includeResponseShape?{responseShape:summarizeIntuiResponseShape(body,options.expectedAirportIata,request)}:{})};
     }
     if (options.normalization && parsed.status === "unverified_price_contract") {
       const normalized = normalizeIntuiOffers(body, request, options.normalization);
@@ -136,7 +140,7 @@ export async function fetchIntuiGetAvailCar(
           const candidates=extractIntuiBookingCandidates(body,normalized.offers,apiKey,diagnostics);
           options.onBookingCandidates(candidates,diagnostics);
         }
-        return { status: "ok", offers: normalized.offers, omittedCount: normalized.omittedCount };
+        return { status: "ok", offers: normalized.offers, omittedCount: normalized.omittedCount,...(selection.selection?{airportGroupSelection:selection.selection}:{}) };
       }
     }
     // Without a trusted context, do not expose even normalized quotes.

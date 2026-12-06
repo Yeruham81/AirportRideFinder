@@ -26,6 +26,7 @@ export async function getGlobalIntuiDiagnostic(input:GlobalQuoteInput&{from:Glob
   const requestedAt=Date.now();
   const result=await fetchIntuiGetAvailCar(query,{
     includeResponseShape:true,
+    ...(from.kind==="airport"?{expectedAirportIata:from.place.iata}:{}),
     timeoutMs:12000,normalization:{searchRef:crypto.randomUUID(),retrievedAt:new Date(requestedAt).toISOString(),passengers:input.adults,luggage:input.luggage},
     onBookingCandidates:(rows,diagnostics)=>{candidates=rows;linkDiagnostics=diagnostics;},
   });
@@ -43,6 +44,7 @@ export async function getGlobalIntuiDiagnostic(input:GlobalQuoteInput&{from:Glob
     maxPassengers:o.maxPassengers,maxLuggage:o.maxLuggage,cancellation:o.cancellation,
     fees:o.price.taxesAndFees,actionable:false as const,
   })),candidateCount:candidates.length,convertedCount:linked.size,linkDiagnostics,
+  ...(result.airportGroupSelection?{airportGroupSelection:result.airportGroupSelection}:{}),
   // The documented 24h is URL lifetime, not a confirmed price guarantee.
   // Do not expose raw order links or treat link conversion as attribution proof.
   linkChecks:ordered.filter(c=>linked.has(c.orderUrl)).slice(0,10).map(c=>({
