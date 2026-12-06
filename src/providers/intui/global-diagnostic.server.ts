@@ -25,11 +25,12 @@ export async function getGlobalIntuiDiagnostic(input:GlobalQuoteInput&{from:Glob
   let linkDiagnostics=emptyBookingLinkDiagnostics();
   const requestedAt=Date.now();
   const result=await fetchIntuiGetAvailCar(query,{
+    includeResponseShape:true,
     timeoutMs:12000,normalization:{searchRef:crypto.randomUUID(),retrievedAt:new Date(requestedAt).toISOString(),passengers:input.adults,luggage:input.luggage},
     onBookingCandidates:(rows,diagnostics)=>{candidates=rows;linkDiagnostics=diagnostics;},
   });
   if(result.status==="no_offers")return {kind:"no_offers" as const};
-  if(result.status!=="ok")return {kind:"error" as const,code:result.status==="malformed_response"?(result.reason??result.status):result.status};
+  if(result.status!=="ok")return {kind:"error" as const,code:result.status==="malformed_response"?(result.reason??result.status):result.status,...(result.status==="malformed_response"&&result.responseShape?{responseShape:result.responseShape}:{})};
   // Diagnostic only: at most 10 distinct order URLs; select cheapest verified
   // rows with links, and never convert a raw user-supplied destination URL.
   const ordered=[...candidates].sort((a,b)=>a.offer.price.quotedPrice.minor-b.offer.price.quotedPrice.minor);

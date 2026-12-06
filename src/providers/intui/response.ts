@@ -48,6 +48,43 @@ export function inspectIntuiEnvelope(body:unknown):IntuiEnvelope {
   const legacy=record(root["LocationInfo"])?.["travelling"];
   return Array.isArray(legacy)?{kind:"ok",rows:legacy}:{kind:"error",reason:"missing_travelling"};
 }
+// Private diagnostic only: fixed schema, bounded group count, no dynamic
+// keys, values, route identifiers, URLs, coordinates or credentials.
+type JsonShape = "missing"|"null"|"array"|"object"|"string"|"number"|"boolean"|"other";
+function jsonShape(v:unknown):JsonShape {
+  if(v===undefined)return "missing";
+  if(v===null)return "null";
+  if(Array.isArray(v))return "array";
+  switch(typeof v){case "object":return "object";case "string":return "string";case "number":return "number";case "boolean":return "boolean";default:return "other";}
+}
+function indexedObject(v:unknown):boolean {
+  const obj=record(v);
+  if(!obj)return false;
+  const keys=Object.keys(obj);
+  return keys.length>0&&keys.every(k=>/^(0|[1-9]\\d{0,8})$/.test(k));
+}
+export function summarizeIntuiResponseShape(body:unknown){
+  const root=record(body);
+  const wrapper=root?.["response"];
+  const groups=record(wrapper)?Object.values(record(wrapper)!):Array.isArray(wrapper)?wrapper:[];
+  return {
+    rootType:jsonShape(body),responseType:jsonShape(wrapper),groupCount:groups.length,
+    rootLocationInfoType:jsonShape(root?.["LocationInfo"]),
+    groups:groups.slice(0,20).map(raw=>{
+      const group=record(raw);
+      const travelling=group?.["travelling"];
+      const location=group?.["LocationInfo"];
+      return {type:jsonShape(raw),fieldCount:group?Object.keys(group).length:0,
+        locationInfoType:jsonShape(location),travellingType:jsonShape(travelling),
+        travellingCount:Array.isArray(travelling)?travelling.length:record(travelling)?Object.keys(record(travelling)!).length:0,
+        travellingIndexedObject:indexedObject(travelling),
+        nestedTravellingType:jsonShape(record(location)?.["travelling"]),
+        otherFieldCount:group?Object.keys(group).filter(k=>k!=="LocationInfo"&&k!=="travelling").length:0,
+        groupIndexedObject:indexedObject(raw)};
+    })
+  };
+}
+export type IntuiResponseShape=ReturnType<typeof summarizeIntuiResponseShape>;
 export function findIntuiTravelling(body:unknown):unknown[]|null {
   const checked=inspectIntuiEnvelope(body);
   return checked.kind==="ok"?checked.rows:null;

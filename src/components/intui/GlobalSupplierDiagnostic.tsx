@@ -107,7 +107,9 @@ export function GlobalSupplierDiagnostic(){
           {Object.values(intui.linkDiagnostics).some(n=>n>0)&&<p className="text-sm">Link rejection counts: {Object.entries(intui.linkDiagnostics).filter(([,n])=>n>0).map(([reason,n])=>reason+": "+n).join(" · ")}</p>}
           <p className="text-xs text-muted-foreground">Conversion does not verify itinerary or commission. Inspect links manually, without placing a booking.</p>
           {intui.linkChecks.map((p,i)=><div key={i} className="flex flex-wrap items-center justify-between gap-2 text-sm"><span>{p.category} · {formatMoney(p.price)}</span>{clock<p.linkExpiresAt?<a href={p.partnerUrl} target="_blank" rel="sponsored noopener noreferrer" referrerPolicy="no-referrer" className="underline">Inspect tracked link</a>:<span>Link expired</span>}</div>)}
-        </>:<p role="status">Diagnostic: {intui.kind}{intui.kind==="error"?" · "+intui.code:""}</p>}
+        </>:<><p role="status">Diagnostic: {intui.kind}{intui.kind==="error"?" · "+intui.code:""}</p>
+          {"responseShape" in intui&&intui.responseShape&&<pre className="overflow-auto whitespace-pre-wrap break-all text-xs">{JSON.stringify(intui.responseShape,null,2)}</pre>}
+        </>}
       </div>}
       {gt&&<div className="space-y-2 rounded-lg border p-3">
         <h3 className="font-semibold">GetTransfer starting prices</h3>
