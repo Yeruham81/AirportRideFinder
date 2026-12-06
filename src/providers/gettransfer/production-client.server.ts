@@ -71,7 +71,7 @@ export async function productionRouteInfo(query: RouteInfoQuery, opts: Productio
   const url = buildProductionRouteInfoUrl(query);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 12_000);
-  let response: Response;
+  let response: Response | undefined;
   try {
     response = await (opts.fetchImpl ?? fetch)(url, {
       method: "GET",
@@ -79,30 +79,43 @@ export async function productionRouteInfo(query: RouteInfoQuery, opts: Productio
       redirect: "manual",
       signal: controller.signal,
     });
+    if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400))
+      return { status: "redirect_blocked" };
+    if (response.status === 401) return { status: "unauthorized", httpStatus: 401 };
+    if (response.status === 403) return { status: "forbidden", httpStatus: 403, diagnostic: forbiddenDiagnostic(response) };
+    if (response.status === 429)
+      return { status: "rate_limited", httpStatus: 429, retryAfterSeconds: retryAfter(response.headers.get("retry-after")) };
+    if (!response.ok) return { status: "http_error", httpStatus: response.status };
+    if (!response.body || Number(response.headers.get("content-length")) > 256000)
+      return { status: "malformed_response", httpStatus: response.status };
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let size = 0, text = "";
+    try {
+      while (true) {
+        const part = await reader.read();
+        if (part.done) break;
+        size += part.value.byteLength;
+        if (size > 256000) {
+          void reader.cancel().catch(() => {});
+          return { status: "malformed_response", httpStatus: response.status };
+        }
+        text += decoder.decode(part.value,{stream:true});
+      }
+      text += decoder.decode();
+    } finally { reader.releaseLock(); }
+    // Do not propagate provider echoes of a credential into diagnostics.
+    if (text.includes(token)) return {status:"malformed_response",httpStatus:response.status};
+    const diagnostics = parseRouteInfo(JSON.parse(text), query.currency ?? null);
+    return diagnostics && !JSON.stringify(diagnostics).includes(token)
+      ? { status: "ok", httpStatus: response.status, diagnostics }
+      : { status: "malformed_response", httpStatus: response.status };
   } catch (error) {
-    return controller.signal.aborted || (error as { name?: string })?.name === "AbortError"
-      ? { status: "timeout" }
-      : { status: classifyGetTransferTransportFailure(error) };
+    if (controller.signal.aborted || (error as { name?: string })?.name === "AbortError") return {status:"timeout"};
+    return response ? {status:"malformed_response",httpStatus:response.status}
+      : {status:classifyGetTransferTransportFailure(error)};
   } finally {
     clearTimeout(timer);
+    if (response?.body && !response.body.locked) void response.body.cancel().catch(() => {});
   }
-
-  if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400))
-    return { status: "redirect_blocked" };
-  if (response.status === 401) return { status: "unauthorized", httpStatus: 401 };
-  if (response.status === 403) return { status: "forbidden", httpStatus: 403, diagnostic: forbiddenDiagnostic(response) };
-  if (response.status === 429)
-    return { status: "rate_limited", httpStatus: 429, retryAfterSeconds: retryAfter(response.headers.get("retry-after")) };
-  if (!response.ok) return { status: "http_error", httpStatus: response.status };
-
-  let body: unknown;
-  try {
-    body = await response.json();
-  } catch {
-    return { status: "malformed_response", httpStatus: response.status };
-  }
-  const diagnostics = parseRouteInfo(body, query.currency ?? null);
-  return diagnostics
-    ? { status: "ok", httpStatus: response.status, diagnostics }
-    : { status: "malformed_response", httpStatus: response.status };
 }

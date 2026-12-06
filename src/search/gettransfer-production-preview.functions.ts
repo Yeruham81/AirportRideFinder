@@ -3,9 +3,11 @@
  * Never registers public adapters, creates transfers, pays or redirects.
  */
 import { createServerFn } from "@tanstack/react-start";
-import { providerAccessPermitted } from "./managed-hosting-policy.server";
-import { deleteCookie, getCookie, setCookie, setResponseHeader } from "@tanstack/react-start/server";
+import { isManagedHosting, providerAccessPermitted } from "./managed-hosting-policy.server";
+import { deleteCookie, getCookie, setCookie, setResponseHeader, getRequest, getRequestHeader } from "@tanstack/react-start/server";
 import { z } from "zod";
+import { globalLocationPreviewEnabled } from "./global-location-policy.server";
+import { getGlobalGetTransferDiagnostic } from "@/providers/gettransfer/global-diagnostic.server";
 import { productionRouteInfo } from "@/providers/gettransfer/production-client.server";
 import { visibleProductionPrices } from "@/providers/gettransfer/production-prices";
 import { buildGetTransferPreviewQuery } from "@/providers/gettransfer/preview-query";
@@ -22,8 +24,15 @@ function privacyHeaders() {
   setResponseHeader("X-Robots-Tag", "noindex, nofollow");
 }
 
+function managedDiagnosticEnabled(): boolean {
+  return isManagedHosting() && process.env["ARF_MANAGED_GETTRANSFER_DIAGNOSTIC_ENABLED"] === "true" &&
+    globalLocationPreviewEnabled() &&
+    getRequestHeader("origin") === "https://www.airportridefinder.com" &&
+    new URL(getRequest().url).hostname === "www.airportridefinder.com";
+}
 function enabled(): boolean {
-  return providerAccessPermitted() && process.env["GETTRANSFER_PRODUCTION_PREVIEW_ENABLED"] === "true";
+  return (providerAccessPermitted() || managedDiagnosticEnabled()) &&
+    process.env["GETTRANSFER_PRODUCTION_PREVIEW_ENABLED"] === "true";
 }
 
 function privateSecrets() {
@@ -110,4 +119,27 @@ export const searchGetTransferProductionPreview = createServerFn({ method: "POST
       currency: prepared.query.currency ?? "USD",
       offers,
     };
+  });
+
+const identity = z.object({
+  id:z.string().max(524).regex(/^(?:ourairports\|[1-9]\d{0,15}|geoapify\|[^\u0000-\u001f\u007f]{1,512})$/),
+  query:z.string().trim().min(2).max(100),
+  mode:z.enum(["autocomplete","forward"]),
+  countryBias:z.string().regex(/^[a-z]{2}$/).optional(),
+}).strict();
+const count = z.number().int().min(0).max(16);
+export const searchGetTransferGlobalDiagnostic = createServerFn({method:"POST"})
+  .validator((input:unknown)=>z.object({
+    from:identity,to:identity,date:z.string().max(32),time:z.string().max(32),
+    adults:count,children:count,infants:count,childSeats:count,boosters:count,
+    luggage:count,skiBags:count,currency:z.enum(["EUR","GBP","USD"]),
+  }).strict().parse(input))
+  .handler(async ({data})=>{
+    privacyHeaders();
+    if (!enabled() || !managedDiagnosticEnabled()) return {kind:"disabled" as const};
+    if (!configured()) return {kind:"unconfigured" as const};
+    const session = getCookie(COOKIE);
+    if (!await verifyPreviewSession(session,privateSecrets())) return {kind:"authentication_required" as const};
+    if (!consumePreviewLimit("search",session)) return {kind:"rate_limited" as const};
+    return getGlobalGetTransferDiagnostic(data);
   });

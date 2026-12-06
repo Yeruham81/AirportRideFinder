@@ -123,7 +123,7 @@ export function syncAnalyticsPage(path: string) {
 }
 
 type SearchMetrics = { passengers: number; bags: number; currency: "EUR" | "GBP" | "USD" };
-type ProviderMetrics = { provider: "transferise" | "alps2alps"; vehicle_category: string; currency: string };
+type ProviderMetrics = { provider: "transferise" | "alps2alps" | "gettransfer" | "intui"; vehicle_category: string; currency: string };
 type OutcomeMetrics = { offer_count: number; provider_count: number; failed_provider_count: number };
 type AnalyticsEvent =
   | { name: "transfer_search"; data: SearchMetrics }
@@ -158,7 +158,7 @@ export function trackTransferEvent(event: AnalyticsEvent): boolean {
       }
       case "provider_click": {
         const { provider, vehicle_category, currency } = event.data;
-        if (!["transferise", "alps2alps"].includes(provider) || !categories.includes(vehicle_category) || !["EUR", "GBP", "USD"].includes(currency)) return false;
+        if (!["transferise", "alps2alps", "gettransfer", "intui"].includes(provider) || !categories.includes(vehicle_category) || !["EUR", "GBP", "USD"].includes(currency)) return false;
         fields = { provider, vehicle_category, search_currency: currency };
         break;
       }
