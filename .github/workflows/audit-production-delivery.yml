@@ -16,3 +16,7 @@ jobs:
         with:
           node-version: '24'
       - run: node scripts/audit-production-delivery.mjs
+      - name: Compare hero image alternatives (read-only)
+        run: |
+          /usr/bin/python3 -c 'import PIL' || sudo apt-get install -y python3-pil
+          /usr/bin/python3 scripts/audit-hero-image.py
