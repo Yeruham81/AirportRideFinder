@@ -43,11 +43,16 @@ export function AnalyticsControls() {
               target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Google's privacy policy</a>.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
+            {editing ? (
+              <button type="button" className="rounded-lg border border-primary bg-card px-4 py-2 text-sm font-semibold text-primary"
+                onClick={() => choose("denied")}>Reject</button>
+            ) : (
+              <button type="button" className="rounded-lg border border-primary bg-card px-4 py-2 text-sm font-semibold text-primary"
+                onClick={() => setEditing(true)}>Manage</button>
+            )}
             <button type="button" className="rounded-lg border border-primary bg-card px-4 py-2 text-sm font-semibold text-primary"
-              onClick={() => choose("denied")}>Reject analytics</button>
-            <button type="button" className="rounded-lg border border-primary bg-card px-4 py-2 text-sm font-semibold text-primary"
-              onClick={() => choose("granted")}>Accept analytics</button>
-            {editing && choice !== null && <button type="button" className="px-3 py-2 text-sm underline" onClick={() => setEditing(false)}>Cancel</button>}
+              onClick={() => choose("granted")}>Accept</button>
+            {editing && <button type="button" className="px-3 py-2 text-sm underline" onClick={() => setEditing(false)}>{choice === null ? "Back" : "Cancel"}</button>}
           </div>
         </section>
       )}

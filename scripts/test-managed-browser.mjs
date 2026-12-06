@@ -293,7 +293,7 @@ try {
           hitInside:!!hit&&el.contains(hit)};
       };
       const buttons=[...document.querySelectorAll("button")].filter(el=>
-        ["Cookie settings","Reject analytics","Accept analytics","Cancel"].includes(el.textContent.trim()));
+        ["Cookie settings","Manage","Reject","Accept","Back","Cancel"].includes(el.textContent.trim()));
       return {path:location.pathname,origin:location.origin,readyState:document.readyState,
         viewport:{width:innerWidth,height:innerHeight,scrollX,scrollY,documentHeight:document.documentElement.scrollHeight},
         buttons:buttons.map(inspect),
@@ -330,31 +330,42 @@ try {
     // Retry only while the preference panel is still closed; never repeat
     // acceptance or rejection actions. Report a missing panel as failure.
     for(let attempt=0;attempt<3;attempt++){
-      if(await visible("Reject analytics"))return;
+      if(await visible("Reject"))return;
       await drainNetwork();
       await button("Cookie settings");
-      try { await until(()=>visible("Reject analytics"),label,2000); return; }
+      try { await until(()=>visible("Reject"),label,2000); return; }
       catch(error){await consentSnapshot(label+" attempt "+(attempt+1));if(attempt===2)throw error;}
     }
   }
   const queued=()=>evaluate("(window.dataLayer||[]).map(entry=>Array.from(entry))");
   await publicNavigate("/");
-  await until(()=>visible("Reject analytics"),"hydrated consent controls");
+  await until(()=>visible("Manage"),"hydrated consent controls");
+  assert.equal(await visible("Accept"),true);
+  assert.equal(await visible("Reject"),false);
   assert.equal(tagLoads,0);
   assert.deepEqual(await queued(),[]);
-  await button("Reject analytics");
-  await until(async()=>!(await visible("Reject analytics")),"consent rejection");
+  await button("Manage");
+  await until(()=>visible("Reject"),"manage opens preferences");
+  assert.equal(tagLoads,0);
+  assert.deepEqual(await queued(),[]);
+  await button("Back");
+  await until(()=>visible("Manage"),"back returns to initial notice");
+  assert.equal(tagLoads,0);
+  await button("Manage");
+  await until(()=>visible("Reject"),"manage opens preferences again");
+  await button("Reject");
+  await until(async()=>!(await visible("Reject")),"consent rejection");
   await drainNetwork();
   assert.equal(tagLoads,0);
   await publicNavigate("/search?fromq=ARF_PRIVATE_ADDRESS&toq=ARF_PRIVATE_DESTINATION");
   await until(()=>visible("Cookie settings"),"saved rejection");
-  assert.equal(await visible("Accept analytics"),false);
+  assert.equal(await visible("Accept"),false);
   assert.equal(tagLoads,0);
   await consentSnapshot("before reopening on search");
   await openPreferences("reopened preferences");
   await consentSnapshot("reopened on search");
-  assert.equal(await visible("Accept analytics"),true);
-  await button("Accept analytics");
+  assert.equal(await visible("Accept"),true);
+  await button("Accept");
   await until(()=>evaluate("window.__arfMockTagLoaded===true"),"stub tag loaded");
   assert.equal(tagLoads,1);
   let commands=await queued();
@@ -375,7 +386,7 @@ try {
     "actual Chromium same-origin metadata and successful RPC required");
   await openPreferences("withdraw preferences");
   await consentSnapshot("withdraw panel opened");
-  await button("Reject analytics");
+  await button("Reject");
   await until(()=>evaluate("window['ga-disable-G-Y7CJTR9LW1']===true"),"measurement disabled");
   await publicNavigate("/search?fromq=ARF_PRIVATE_ADDRESS");
   await until(()=>visible("Cookie settings"),"withdrawal persisted");
