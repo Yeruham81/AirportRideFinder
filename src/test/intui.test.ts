@@ -119,6 +119,17 @@ describe("Intui response parser (fail closed until price contract verified)", ()
     expect(JSON.stringify(parsed)).not.toContain("69.5");
   });
 
+  it("accepts the documented GEO envelope with one travelling group and a metadata-only group",()=>{
+    const fixture={status:"ok",response:{
+      route_a:{LocationInfo:{ResortName:"Other service area"}},
+      route_b:{LocationInfo:{ResortName:"Quoted service area"},travelling:[{info:{maxpax:4,luggage:2},pricing:{allprice:{USD:33}}}]},
+    }};
+    const result=parseIntuiResponse(fixture,query);
+    expect(result.status).toBe("unverified_price_contract");
+    if(result.status==="unverified_price_contract")expect(result.diagnostics).toHaveLength(1);
+    expect(parseIntuiResponse({status:"ok",response:{a:{LocationInfo:{},travelling:[]},b:{LocationInfo:{},travelling:[]}}},query).status).toBe("malformed_response");
+    expect(parseIntuiResponse({status:"ok",response:{a:{LocationInfo:{},travelling:[]},b:{LocationInfo:{},unexpected:true}}},query).status).toBe("malformed_response");
+  });
   it("rejects ambiguous response groups without selecting the wrong route", () => {
     const body = {
       status: "ok",
@@ -187,6 +198,15 @@ describe("Intui server transport (all calls mocked)", () => {
     expect((await fetchIntuiGetAvailCar(query, { env: liveEnv, fetchImpl: badJson })).status).toBe("malformed_response");
     const broken = vi.fn(async () => { throw new Error("private networking details"); });
     expect(await fetchIntuiGetAvailCar(query, { env: liveEnv, fetchImpl: broken })).toEqual({ status: "network_error" });
+  });
+  it("distinguishes malformed JSON, oversized bodies and ambiguous priced groups without exposing payloads",async()=>{
+    const check=async(body:string,headers:Record<string,string>={})=>fetchIntuiGetAvailCar(query,{env:liveEnv,fetchImpl:async()=>new Response(body,{headers})});
+    expect(await check("not JSON")).toEqual({status:"malformed_response",reason:"invalid_json"});
+    expect(await check("x".repeat(1_000_001))).toEqual({status:"malformed_response",reason:"response_too_large"});
+    expect(await check("{}",{"content-length":"1000001"})).toEqual({status:"malformed_response",reason:"response_too_large"});
+    expect(await check(JSON.stringify({status:"ok",response:{a:{travelling:[]},b:{travelling:[]}}}))).toEqual({status:"malformed_response",reason:"ambiguous_travelling_groups"});
+    expect(await check(JSON.stringify({status:"ok",response:{a:{LocationInfo:{}}}}))).toEqual({status:"malformed_response",reason:"missing_travelling"});
+    expect(await check(JSON.stringify({status:"secret-provider-message"}))).toEqual({status:"malformed_response",reason:"unexpected_provider_status"});
   });
   it("does not register Intui in the four-provider demonstration", async () => {
     expect(getAdapters()).toHaveLength(4);

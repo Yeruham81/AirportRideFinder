@@ -22,6 +22,12 @@ describe("Intui global query and partner links",()=>{
     for(const change of [{time:"14:03"},{currency:"GBP" as const},{children:1},{skiBags:1},{date:"2026-12-01"}])expect(buildGlobalIntuiQuery({...input,...change},from,to,null,now)).toBeNull();
     expect(buildGlobalIntuiQuery(input,from,from,null,now)).toBeNull();
   });
+  it("normalizes and matches the same priced row with a GEO metadata-only sibling",()=>{
+    const fixture={status:"ok",response:{metadata:{LocationInfo:{ResortId:123}},...body.response}};
+    const normalized=normalizeIntuiOffers(fixture,query,{searchRef:"geo-test",retrievedAt:now.toISOString(),passengers:2,luggage:2});
+    expect(normalized.offers).toHaveLength(1);
+    expect(extractIntuiBookingCandidates(fixture,normalized.offers,"test-key").map(c=>c.orderUrl)).toEqual([order]);
+  });
   it("matches only the exact normalized original row and does not leak order URLs into normal offers",()=>{
     const result=normalizeIntuiOffers(body,query,{searchRef:"test",retrievedAt:now.toISOString(),passengers:2,luggage:2});
     expect(result.offers).toHaveLength(1);

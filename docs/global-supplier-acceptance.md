@@ -97,3 +97,14 @@ without rewriting the path, parameters or their order. No raw URL is
 exposed. The Travelpayouts partner-link API schema was checked against
 https://support.travelpayouts.com/hc/en-us/articles/25289759198226-API-for-Travelpayouts-partner-links
 Live link presence and conversion remain to be verified after deployment.
+
+## Bangkok response follow-up
+Live BKK test reported malformed_response; London and Antalya worked.
+Actual BKK body was not retained. The official GEO sample contains a
+LocationInfo-only group alongside a group with travelling. Accept that
+exact shape only when there is exactly one travelling array, and keep
+rejecting ambiguous priced groups. Transport now reads bounded UTF-8
+streams with the existing 1 MB cap and reports finite safe error reasons
+in the private diagnostic. No raw response, keys, IDs or URLs are returned.
+Official sample: https://docs.google.com/document/d/1N7qsea2vmqdzQonyZyJcv8zTbPkVCiLFII4-dWw_sNw/edit
+Verify BKK after deployment; no public activation or live provider calls.
