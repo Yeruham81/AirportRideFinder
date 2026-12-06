@@ -86,7 +86,7 @@ describe("Public homepage to real-data comparison", () => {
     mocks.resolve.mockImplementation(async(id:string)=>id===from.id?from:id===to.id?to:null);
     mocks.comparison.mockImplementation(async()=>{
       const quotedAt=Date.now();
-      return {intui:{status:"ok",offers:[{id:"intui:test:0",providerId:"intui",vehicleLabel:"Standard sedan",category:"standard_sedan",price:{currency:"EUR",minor:4500},maxPassengers:4,maxLuggage:3,confirmedBags:2,quotedAt,expiresAt:quotedAt+300000,bookingUrl:"https://intui.tpk.lv/mock-only"}]},
+      return {intui:{status:"ok",offers:[{id:"intui:test:0",providerId:"intui",vehicleLabel:"Standard sedan",category:"standard_sedan",price:{currency:"EUR",minor:4500},maxPassengers:4,maxLuggage:3,confirmedBags:2,quotedAt,expiresAt:quotedAt+900000,bookingUrl:"https://intui.tpk.lv/mock-only"}]},
         gettransfer:{status:"ok",offers:[{type:"economy",label:"Economy",category:"economy_sedan",price:{currency:"EUR",minor:1500},priceSource:"min"}]}};
     });
     const params={from:from.id,to:to.id,fromq:from.searchQuery,toq:to.searchQuery,date:defaultPickupDate("Europe/Istanbul"),time:"14:00",tz:"Europe/Istanbul",pax:2,bags:2,currency:"EUR"};
@@ -97,8 +97,8 @@ describe("Public homepage to real-data comparison", () => {
     const router=makeRouter(path);
     await router.load();
     render(<RouterProvider router={router}/>);
-    await screen.findByRole("heading",{name:"2 offers"});
-    const intui=await screen.findByRole("link",{name:"Continue to Intui.travel"});
+    await screen.findByRole("heading",{name:"3 offers"});
+    const intui=await screen.findByRole("link",{name:"Book on Intui.travel"});
     expect(intui).toHaveAttribute("href","https://intui.tpk.lv/mock-only");
     expect(screen.getByTestId("gettransfer-starting-price")).toHaveTextContent("From €15");
     expect(mocks.comparison).toHaveBeenCalledOnce();
@@ -108,7 +108,7 @@ describe("Public homepage to real-data comparison", () => {
     await screen.findByRole("heading",{name:"1 offer"});
     expect(screen.queryByTestId("gettransfer-starting-price")).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Provider",{selector:"select"}),{target:{value:"gettransfer"}});
-    await screen.findByRole("heading",{name:"0 offers"});
+    await screen.findByRole("heading",{name:"1 offer"});
     expect(screen.getByTestId("gettransfer-starting-price")).toBeInTheDocument();
     expect(screen.queryByTestId("live-offer")).not.toBeInTheDocument();
     expect(mocks.comparison).toHaveBeenCalledOnce();
@@ -134,20 +134,20 @@ describe("Public homepage to real-data comparison", () => {
     mocks.alps.mockImplementation(async(query)=>{
       const params=new URL(buildAlpsPublicQuoteUrl(query,"winter")).searchParams;
       const quotedAt=Date.now();
-      return {status:"ok",bagMode:"winter",offers:[{id:"vehicle-10",vehicleLabel:"Standard minivan",price:{currency:"EUR",minor:27249},maxPassengers:8,maxLuggage:0,actionable:true,bookingUrl:`https://booking.alps2alps.com/booking/quick-checkout?${params}&vehicle=10`,quotedAt,expiresAt:quotedAt+60000}]};
+      return {status:"ok",bagMode:"winter",offers:[{id:"vehicle-10",vehicleLabel:"Standard minivan",price:{currency:"EUR",minor:27249},maxPassengers:8,maxLuggage:0,actionable:true,bookingUrl:`https://booking.alps2alps.com/booking/quick-checkout?${params}&vehicle=10`,quotedAt,expiresAt:quotedAt+900000}]};
     });
     const gt={status:"ok",offers:[{type:"economy",label:"Economy",category:"economy_sedan",price:{currency:"EUR",minor:1500},priceSource:"min"}]};
     mocks.comparison.mockImplementationOnce(async()=>{
       const quotedAt=Date.now();
-      return {intui:{status:"ok",offers:[{id:"intui:all:0",providerId:"intui",vehicleLabel:"Standard sedan",category:"standard_sedan",price:{currency:"EUR",minor:4500},maxPassengers:4,maxLuggage:3,confirmedBags:2,quotedAt,expiresAt:quotedAt+300000,bookingUrl:"https://intui.tpk.lv/mock-only"}]},gettransfer:gt};
+      return {intui:{status:"ok",offers:[{id:"intui:all:0",providerId:"intui",vehicleLabel:"Standard sedan",category:"standard_sedan",price:{currency:"EUR",minor:4500},maxPassengers:4,maxLuggage:3,confirmedBags:2,quotedAt,expiresAt:quotedAt+900000,bookingUrl:"https://intui.tpk.lv/mock-only"}]},gettransfer:gt};
     }).mockResolvedValueOnce({intui:{status:"error",offers:[]},gettransfer:gt});
     const params={from:from.id,to:to.id,fromq:from.searchQuery,toq:to.searchQuery,date:defaultPickupDate("Europe/Zurich"),time:"14:00",tz:"Europe/Zurich",pax:2,bags:2,currency:"EUR"};
     const intent=commitGlobalSearch(params);
     const router=createRouter({routeTree,history:createMemoryHistory({initialEntries:["/search?"+new URLSearchParams({r:intent.r!})]}),context:{queryClient:new QueryClient()}});
     await router.load();
     render(<RouterProvider router={router}/>);
-    await screen.findByRole("heading",{name:"3 offers"});
-    for(const name of ["Continue to Transferise","Continue to Alps2Alps","Continue to Intui.travel","Check price on GetTransfer"]){
+    await screen.findByRole("heading",{name:"4 offers"});
+    for(const name of ["Book on Transferise","Book on Alps2Alps","Book on Intui.travel","Book on GetTransfer"]){
       const link=await screen.findByRole("link",{name});
       expect(link).toHaveAttribute("rel","sponsored noopener noreferrer");
     }
@@ -156,10 +156,10 @@ describe("Public homepage to real-data comparison", () => {
     const next=commitGlobalSearch(params);
     const second=createRouter({routeTree,history:createMemoryHistory({initialEntries:["/search?"+new URLSearchParams({r:next.r!})]}),context:{queryClient:new QueryClient()}});
     await second.load();render(<RouterProvider router={second}/>);
-    await screen.findByRole("heading",{name:"2 offers"});
-    expect(screen.queryByRole("link",{name:"Continue to Intui.travel"})).not.toBeInTheDocument();
+    await screen.findByRole("heading",{name:"3 offers"});
+    expect(screen.queryByRole("link",{name:"Book on Intui.travel"})).not.toBeInTheDocument();
     expect(screen.getByTestId("gettransfer-starting-price")).toBeInTheDocument();
-    expect(screen.getByText("Some providers could not respond. Available offers are shown below.")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Provider responses")).not.toBeInTheDocument();
     expect(mocks.comparison).toHaveBeenCalledTimes(2);
   });
   it("submits canonical locations, queries only on committed searches and keeps filtering local", async () => {
@@ -196,11 +196,11 @@ describe("Public homepage to real-data comparison", () => {
     // Booking links resolve asynchronously after offer rows have rendered.
     // Wait for the actual verified link instead of assuming the heading and
     // link are committed in the same React render.
-    expect(await screen.findByRole("link", { name: "Continue to Transferise" })).toHaveAttribute(
+    expect(await screen.findByRole("link", { name: "Book on Transferise" })).toHaveAttribute(
       "href",
       "https://transferise.com/search?ref=p4",
     );
-    const booking = screen.getByRole("link", { name: "Continue to Transferise" });
+    const booking = screen.getByRole("link", { name: "Book on Transferise" });
     // Prevent real navigation after React's delegated click handler.
     const stopNavigation = (event: MouseEvent) => event.preventDefault();
     document.addEventListener("click", stopNavigation, { once: true });
@@ -221,7 +221,7 @@ describe("Public homepage to real-data comparison", () => {
     ).not.toBeInTheDocument();
     const date = screen.getByLabelText("Pickup date");
     fireEvent.change(date, { target: { value: "2031-01-16" } });
-    expect(screen.queryByRole("link", { name: "Continue to Transferise" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Book on Transferise" })).not.toBeInTheDocument();
     expect(
       screen.getByText("Submit your updated search to retrieve matching prices."),
     ).toBeInTheDocument();
@@ -297,7 +297,7 @@ describe("Public homepage to real-data comparison", () => {
     render(<RouterProvider router={router} />);
     await screen.findByRole("heading", { name: "2 offers" });
     expect(screen.getAllByTestId("live-offer")).toHaveLength(2);
-    const link = await screen.findByRole("link", { name: "Continue to Alps2Alps" });
+    const link = await screen.findByRole("link", { name: "Book on Alps2Alps" });
     expect(new URL(link.getAttribute("href")!).searchParams.get("pc")).toBe("AIRPORTRIDEFINDER");
     expect(new URL(link.getAttribute("href")!).searchParams.get("vehicle")).toBe("10");
     expect(screen.getByText("2 suitcases confirmed")).toBeInTheDocument();
@@ -361,12 +361,12 @@ describe("Public homepage to real-data comparison", () => {
     await screen.findByRole("heading", { name: "2 offers" });
     fireEvent.change(screen.getByLabelText("Minimum price"), { target: { value: "40" } });
     await screen.findByText("Enter a valid price range with up to two decimal places.");
-    expect(screen.queryByRole("link", { name: "Continue to Transferise" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Book on Transferise" })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "No offers match your filters" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
     await screen.findByRole("heading", { name: "7 offers" });
-    await waitFor(() => expect(screen.getAllByRole("link", { name: "Continue to Transferise" })).toHaveLength(5));
-    for (const link of screen.getAllByRole("link", { name: "Continue to Transferise" })) {
+    await waitFor(() => expect(screen.getAllByRole("link", { name: "Book on Transferise" })).toHaveLength(5));
+    for (const link of screen.getAllByRole("link", { name: "Book on Transferise" })) {
       expect(link).toHaveAttribute("href", "https://transferise.com/search?ref=p4");
       expect(link).toHaveAttribute("rel", "sponsored noopener noreferrer");
     }
@@ -400,8 +400,10 @@ describe("Public homepage to real-data comparison", () => {
     expect(screen.queryAllByTestId("live-offer")).toHaveLength(0);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await screen.findByRole("heading", { name: "1 offer" });
-    expect(screen.getByText("Some providers could not respond. Available offers are shown below.")).toBeInTheDocument();
-    expect(await screen.findByRole("link", { name: "Continue to Transferise" })).toHaveAttribute("href", "https://transferise.com/search?ref=p4");
+    expect(screen.queryByText("Some providers could not respond. Available offers are shown below.")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Provider responses")).not.toBeInTheDocument();
+    expect(screen.getAllByTestId("live-offer")).toHaveLength(1);
+    expect(await screen.findByRole("link", { name: "Book on Transferise" })).toHaveAttribute("href", "https://transferise.com/search?ref=p4");
     expect(mocks.quote).toHaveBeenCalledTimes(2);
     expect(mocks.alps).toHaveBeenCalledTimes(2);
   });

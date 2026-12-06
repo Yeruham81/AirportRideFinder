@@ -15,7 +15,7 @@ const response = () => ({
         vehicleLabel: `Real vehicle ${i}`,
         price: { currency: "EUR", minor: 3000 + i * 500 },
         quotedAt: Date.now(),
-        expiresAt: Date.now() + 300_000,
+        expiresAt: Date.now() + 900_000,
       })),
     },
   ],
@@ -38,7 +38,7 @@ describe("Public live results", () => {
     );
     expect(screen.getAllByTestId("live-offer")).toHaveLength(3);
     expect(screen.getByRole("heading", { name: "5 offers" })).toBeInTheDocument();
-    const links = await screen.findAllByRole("link", { name: "Continue to Transferise" });
+    const links = await screen.findAllByRole("link", { name: "Book on Transferise" });
     expect(links[0]).toHaveAttribute("href", LIVE_OFFER.bookingUrl);
     expect(links[0]).toHaveAttribute("rel", "sponsored noopener noreferrer");
     expect(
@@ -50,18 +50,21 @@ describe("Public live results", () => {
     expect(onChange).toHaveBeenCalledWith({ sort: "price_desc" });
     expect(onRefresh).not.toHaveBeenCalled();
   });
-  it("renders starting prices inline, counts them separately and preserves capacity uncertainty",async()=>{
+  it("renders From prices inline, counts all offers together and preserves capacity uncertainty",async()=>{
     const r={...response(),startingPrices:{status:"ok" as const,offers:[{type:"economy",label:"Economy",category:"economy_sedan" as const,price:{currency:"EUR",minor:1500},priceSource:"min" as const}]}};
     const vm=buildLiveViewModel(r,parseLiveFilters({}));
     const {rerender}=render(<LiveResults vm={vm} onChange={vi.fn()} onRefresh={vi.fn()}/>);
-    expect(screen.getByRole("heading",{name:"5 offers"})).toBeInTheDocument();
+    expect(screen.getByRole("heading",{name:"6 offers"})).toBeInTheDocument();
+    expect(screen.queryByLabelText("Provider responses")).not.toBeInTheDocument();
+    expect(screen.queryByText(/starting prices|Choose your vehicle|Enter trip details|From prices are filtered/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("link",{name:"Back to top"})).toHaveAttribute("href","#live-results-top");
     expect(screen.getByTestId("gettransfer-starting-price")).toHaveTextContent("From €15");
     expect(screen.getByTestId("gettransfer-starting-price")).toHaveTextContent("Passenger capacity not confirmed");
     expect(screen.getByTestId("gettransfer-starting-price")).toHaveTextContent("Luggage capacity not confirmed");
-    expect(screen.getByRole("link",{name:"Check price on GetTransfer"})).toHaveAttribute("href","https://gettransfer.tpk.lv/plVWB2Uz");
+    expect(screen.getByRole("link",{name:"Book on GetTransfer"})).toHaveAttribute("href","https://gettransfer.tpk.lv/plVWB2Uz");
     expect(document.querySelector("#live-economy_sedan article")).toHaveAttribute("data-provider","gettransfer");
     expect(screen.getAllByTestId("live-offer")).toHaveLength(2);
-    fireEvent.click(screen.getByRole("button",{name:"Show 3 more economy car options"}));
+    fireEvent.click(screen.getByRole("button",{name:"Show 3 more economy car offers"}));
     expect(screen.getAllByTestId("live-offer")).toHaveLength(5);
     rerender(<LiveResults vm={buildLiveViewModel(r,parseLiveFilters({minpax:1}))} onChange={vi.fn()} onRefresh={vi.fn()}/>);
     expect(screen.queryByTestId("gettransfer-starting-price")).not.toBeInTheDocument();
@@ -85,12 +88,12 @@ describe("Public live results", () => {
     await act(async () => {
       await Promise.resolve();
     });
-    expect(screen.getByRole("link", { name: "Continue to Transferise" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Book on Transferise" })).toBeInTheDocument();
     act(() => {
-      vi.advanceTimersByTime(300_001);
+      vi.advanceTimersByTime(900_001);
     });
-    expect(screen.queryByRole("link", { name: "Continue to Transferise" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Refresh price" }));
+    expect(screen.queryByRole("link", { name: "Book on Transferise" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Update offers" }));
     expect(refresh).toHaveBeenCalledOnce();
   });
 });

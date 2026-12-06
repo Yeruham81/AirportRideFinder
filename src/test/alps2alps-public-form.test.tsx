@@ -88,7 +88,7 @@ describe("Alps2Alps quote and referral form", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(1); });
     expect(screen.getByRole("link", { name: "Book with Alps2Alps" })).toBeTruthy();
     const count = fetchMock.mock.calls.length;
-    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(900_000); });
     expect(screen.queryByRole("link", { name: "Book with Alps2Alps" })).toBeNull();
     expect(screen.getByText("Refresh prices to book")).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledTimes(count);

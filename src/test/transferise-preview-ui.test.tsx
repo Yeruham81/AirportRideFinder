@@ -75,6 +75,14 @@ describe("Transferise production referral cards", () => {
     act(() => {
       vi.advanceTimersByTime(5 * 60_000);
     });
+    expect(screen.getByRole("link", { name: "Continue to Transferise" })).toHaveAttribute("href", link);
+    act(() => {
+      vi.advanceTimersByTime(10 * 60_000 - 1);
+    });
+    expect(screen.getByRole("link", { name: "Continue to Transferise" })).toHaveAttribute("href", link);
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("Refresh prices");
   });

@@ -203,11 +203,6 @@ export function LiveSearchForm({
             }}
           />
         </div>
-        {preview && (
-          <p className="text-xs text-muted-foreground">
-            Location search by <a href="https://www.geoapify.com/" rel="noopener noreferrer" target="_blank" className="underline">Geoapify</a> · <a href="https://www.openstreetmap.org/copyright" rel="noopener noreferrer" target="_blank" className="underline">OpenStreetMap contributors</a> · <a href="https://ourairports.com/data/" rel="noopener noreferrer" target="_blank" className="underline">OurAirports</a>
-          </p>
-        )}
         {hasPreviewSelection && <p role="status" className="text-sm text-muted-foreground">This location is available for location testing only. Select a provider location to search prices.</p>}
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
           <label className="block text-sm font-semibold">
@@ -289,6 +284,12 @@ export function LiveSearchForm({
           </button>
         </div>
       </fieldset>
+        {preview && (
+          <p data-testid="location-attribution" className="border-t pt-2 text-[11px] leading-relaxed text-muted-foreground">
+            Location search by <a href="https://www.geoapify.com/" rel="noopener noreferrer" target="_blank" className="underline">Geoapify</a> · <a href="https://www.openstreetmap.org/copyright" rel="noopener noreferrer" target="_blank" className="underline">OpenStreetMap contributors</a> · <a href="https://ourairports.com/data/" rel="noopener noreferrer" target="_blank" className="underline">OurAirports</a>
+          </p>
+        )}
+
       {!availability.enabled && (
         <p role="status" className="text-sm text-muted-foreground">
           Live search is being prepared. Please check back shortly.

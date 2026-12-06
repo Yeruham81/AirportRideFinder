@@ -1,5 +1,6 @@
+import { COMPARISON_QUOTE_MAX_AGE_MS } from "@/domain/quote-lifetime";
 export const ALPS_PARTNER_CODE = "AIRPORTRIDEFINDER";
-export const ALPS_QUOTE_MAX_AGE_MS = 60_000;
+export const ALPS_QUOTE_MAX_AGE_MS = COMPARISON_QUOTE_MAX_AGE_MS;
 
 /** Validate without serializing: callers must retain the original supplier URL. */
 export function isAlpsBookingUrl(input: unknown, kind: "quote" | "vehicle" = "vehicle"): input is string {

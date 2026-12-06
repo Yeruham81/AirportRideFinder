@@ -77,6 +77,7 @@ describe("Public airport transfer search form", () => {
     const to={...LIVE_TO,id:"geoapify|hotel",global:{source:"geoapify" as const,countryCode:"tr",coords:{lat:36.85,lng:30.7},precision:"point"}};
     render(<LiveSearchForm availability={{...availability,globalLocationPreview:true,globalLocationQuotes:true}} selected={{from,to}}/>);
     expect(screen.queryByText("Choose the time zone at pickup")).not.toBeInTheDocument();
+    expect(screen.getByTestId("location-attribution").previousElementSibling?.tagName).toBe("FIELDSET");
     expect(screen.getByRole("button",{name:"Search transfers"})).toBeDisabled();
     await screen.findByText("Pickup times are local · Europe/Istanbul");
     expect(mocks.zone).toHaveBeenCalledOnce();
