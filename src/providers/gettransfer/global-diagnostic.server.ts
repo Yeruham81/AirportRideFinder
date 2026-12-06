@@ -1,5 +1,6 @@
-import { resolveGlobalRecord, searchGeoapify, type GlobalSelectionIdentity } from "@/search/global-record.server";
-import { buildGlobalGetTransferQuery, globalGetTransferPrices, matchAirportTimeZone, type GlobalQuoteInput } from "./global-query";
+import { lookupManagedCoordinateTimeZone } from "@/providers/geoapify/client.server";
+import { resolveGlobalRecord, type GlobalSelectionIdentity } from "@/search/global-record.server";
+import { validateGlobalRoute, globalGetTransferPrices, type GlobalQuoteInput } from "./global-query";
 import { startingPrices } from "./starting-prices";
 import { productionRouteInfo } from "./production-client.server";
 
@@ -10,11 +11,13 @@ async function fetchResolvedRoute(input: GlobalQuoteInput & { from: GlobalSelect
   if (from.kind === "error" || to.kind === "error") return {kind:"invalid_selection" as const};
   let airportZone: string | null = null;
   if (from.kind === "airport") {
-    const answer = await searchGeoapify({query:from.place.name,mode:"forward",countryBias:from.place.countryCode});
-    if (answer.kind === "ok") airportZone = matchAirportTimeZone(from.place,answer.places);
+    const answer=await lookupManagedCoordinateTimeZone(from.place.coords);
+    if(answer.kind!=="ok")return answer;
+    airportZone=answer.zone;
   }
-  const query = buildGlobalGetTransferQuery(input,from,to,airportZone);
-  if (!query) return {kind:"unsupported" as const};
+  const checked=validateGlobalRoute(input,from,to,airportZone);
+  if(checked.kind!=="ok")return checked;
+  const query=checked.query;
   const result = await productionRouteInfo(query,{token:process.env["GETTRANSFER_PRODUCTION_TOKEN"],timeoutMs:12000});
   if (result.status !== "ok") return {kind:"error" as const,code:result.status};
   return {kind:"ok" as const, diagnostics:result.diagnostics};
@@ -28,6 +31,6 @@ export async function getGlobalGetTransferDiagnostic(input: Input) {
 }
 export async function getGlobalGetTransferStartingPrices(input: Input) {
   const result = await fetchResolvedRoute(input);
-  if (result.kind !== "ok") return {kind:"error" as const,code:result.kind};
+  if (result.kind !== "ok") return {kind:"error" as const,code:result.kind==="error"?result.code:result.kind};
   return {kind:"ok" as const,prices:startingPrices(result.diagnostics,input.currency)};
 }

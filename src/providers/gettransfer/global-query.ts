@@ -35,26 +35,31 @@ function allowedRecord(r: ResolvedGlobalRecord): r is Exclude<ResolvedGlobalReco
   // This is a diagnostic route price, not a confirmed pickup address.
   return r.place.precision === "point" || (r.place.kind === "city" && r.place.precision === "area");
 }
-export function buildGlobalGetTransferQuery(
+export function validateGlobalRoute(
   input: GlobalQuoteInput, from: ResolvedGlobalRecord, to: ResolvedGlobalRecord,
   verifiedAirportZone: string | null, now = new Date(),
-): RouteInfoQuery | null {
-  if (!allowedRecord(from) || !allowedRecord(to) || from.place.id === to.place.id ||
-      km(from.place.coords,to.place.coords) < 0.05) return null;
+): {kind:"ok";query:RouteInfoQuery}|{kind:"error";code:string} {
+  if (!allowedRecord(from)) return {kind:"error",code:"pickup_precision_unsupported"};
+  if (!allowedRecord(to)) return {kind:"error",code:"destination_precision_unsupported"};
+  if (from.place.id === to.place.id || km(from.place.coords,to.place.coords) < 0.05) return {kind:"error",code:"same_location"};
   const counts = [input.adults,input.children,input.infants,input.childSeats,input.boosters,input.luggage,input.skiBags];
   const pax = input.adults + input.children + input.infants;
   if (!counts.every(n => Number.isSafeInteger(n) && n >= 0 && n <= 16) ||
       input.adults < 1 || pax > 16 || input.childSeats + input.boosters > input.children + input.infants ||
-      input.childSeats || input.boosters || input.skiBags || !["EUR","GBP","USD"].includes(input.currency)) return null;
+      input.childSeats || input.boosters || input.skiBags || !["EUR","GBP","USD"].includes(input.currency)) return {kind:"error",code:"party_extras_or_currency_unsupported"};
   const zone = from.kind === "airport" ? verifiedAirportZone : from.place.timeZone;
-  if (!zone) return null;
+  if (!zone) return {kind:"error",code:"pickup_timezone_unavailable"};
   try {
     const local = getUnambiguousLocalInstant(input.date,input.time,zone);
-    if (!local) return null;
+    if (!local) return {kind:"error",code:"pickup_datetime_invalid_or_ambiguous"};
     const lead = local.instant.getTime() - now.getTime();
-    if (lead < 6 * 3600_000 || lead > 366 * 86400_000) return null;
-    return { from: from.place.coords, to: to.place.coords, pax, dateTo: local.dateTo, currency: input.currency, distanceUnit:"km" };
-  } catch { return null; }
+    if (lead < 6 * 3600_000 || lead > 366 * 86400_000) return {kind:"error",code:"pickup_date_out_of_range"};
+    return {kind:"ok",query:{ from: from.place.coords, to: to.place.coords, pax, dateTo: local.dateTo, currency: input.currency, distanceUnit:"km" }};
+  } catch { return {kind:"error",code:"pickup_datetime_invalid_or_ambiguous"}; }
+}
+export function buildGlobalGetTransferQuery(input:GlobalQuoteInput,from:ResolvedGlobalRecord,to:ResolvedGlobalRecord,verifiedAirportZone:string|null,now=new Date()):RouteInfoQuery|null {
+  const result=validateGlobalRoute(input,from,to,verifiedAirportZone,now);
+  return result.kind==="ok"?result.query:null;
 }
 const categories = new Set(["economy","comfort","business","premium","limousine","suv","van","minibus","bus"]);
 export type GlobalGetTransferPrice = { type: string; price: Money; actionable: false; luggageVerified: false; bookingUrl: null };

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { buildGlobalGetTransferQuery, globalGetTransferPrices, matchAirportTimeZone, type GlobalQuoteInput } from "@/providers/gettransfer/global-query";
+import { buildGlobalGetTransferQuery, validateGlobalRoute, globalGetTransferPrices, matchAirportTimeZone, type GlobalQuoteInput } from "@/providers/gettransfer/global-query";
 import { productionRouteInfo } from "@/providers/gettransfer/production-client.server";
 import { parseRouteInfo } from "@/providers/gettransfer/route-info";
 import type { GlobalLocation } from "@/domain/global-location";
@@ -19,6 +19,12 @@ describe("Global GetTransfer diagnostic",()=>{
     expect(buildGlobalGetTransferQuery({...input,children:1,childSeats:1},from,to,"Europe/London",now)).toBeNull();
     expect(buildGlobalGetTransferQuery(input,from,from,"Europe/London",now)).toBeNull();
     expect(buildGlobalGetTransferQuery(input,from,{kind:"geoapify",place:{...hotel,precision:"unknown"}},"Europe/London",now)).toBeNull();
+  });
+  it("reports which shared validation failed before sending supplier requests",()=>{
+    expect(validateGlobalRoute(input,from,to,null,now)).toEqual({kind:"error",code:"pickup_timezone_unavailable"});
+    expect(validateGlobalRoute(input,from,{kind:"geoapify",place:{...hotel,precision:"unknown"}},"Europe/London",now)).toEqual({kind:"error",code:"destination_precision_unsupported"});
+    expect(validateGlobalRoute(input,from,from,"Europe/London",now)).toEqual({kind:"error",code:"same_location"});
+    expect(validateGlobalRoute({...input,date:"2026-12-06"} ,from,to,"Europe/London",now)).toEqual({kind:"error",code:"pickup_date_out_of_range"});
   });
   it("requires unambiguous airport identity before borrowing timezone",()=>{
     const matched:GlobalLocation={...hotel,name:airport.name,coords:airport.coords,kind:"airport"};
