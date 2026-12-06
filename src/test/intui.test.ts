@@ -128,7 +128,31 @@ describe("Intui response parser (fail closed until price contract verified)", ()
     expect(result.status).toBe("unverified_price_contract");
     if(result.status==="unverified_price_contract")expect(result.diagnostics).toHaveLength(1);
     expect(parseIntuiResponse({status:"ok",response:{a:{LocationInfo:{},travelling:[]},b:{LocationInfo:{},travelling:[]}}},query).status).toBe("malformed_response");
-    expect(parseIntuiResponse({status:"ok",response:{a:{LocationInfo:{},travelling:[]},b:{LocationInfo:{},unexpected:true}}},query).status).toBe("malformed_response");
+    expect(parseIntuiResponse({status:"ok",response:{a:{LocationInfo:{},travelling:[]},b:{LocationInfo:{},unexpected:true}}},query).status).toBe("no_offers");
+  });
+  it("accepts the observed Bangkok shape with 24 rows and two metadata siblings, without reading unknown fields",()=>{
+    const entries=Array.from({length:24},()=>({info:{maxpax:4,luggage:2},pricing:{allprice:{USD:33}}}));
+    const fixture={status:"ok",response:{
+      route_a:{LocationInfo:{},extra:{pricing:{allprice:{USD:1}}}},
+      route_b:{LocationInfo:{},extra:"ignored"},
+      route_c:{LocationInfo:{},extra:{travelling:[{info:{maxpax:4,luggage:2}}]},travelling:entries},
+    }};
+    const result=parseIntuiResponse(fixture,query);
+    expect(result.status).toBe("unverified_price_contract");
+    if(result.status==="unverified_price_contract"){
+      expect(result.omittedCount).toBe(24);
+      expect(result.diagnostics).toHaveLength(24);
+    }
+    for(const invalid of [
+      {LocationInfo:{},travelling:[]},
+      {LocationInfo:{},travelling:{"0":{}}},
+      {LocationInfo:{travelling:[]},extra:true},
+      {extra:true},
+      null,
+    ]){
+      expect(parseIntuiResponse({status:"ok",response:{...fixture.response,invalid}},query).status).toBe("malformed_response");
+    }
+    expect(parseIntuiResponse({status:"ok",response:{a:{LocationInfo:{},extra:true},b:{LocationInfo:{},extra:false}}},query).status).toBe("malformed_response");
   });
   it("summarizes response group types without exposing raw field names or values",()=>{
     const fixture={status:"ok",response:{"private-route-id":{LocationInfo:{name:"private-address"},travelling:{"0":{info:{secret:"private-value"}}},"private-extra":true},other:null}};

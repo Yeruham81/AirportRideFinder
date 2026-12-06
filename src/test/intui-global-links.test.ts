@@ -28,6 +28,26 @@ describe("Intui global query and partner links",()=>{
     expect(normalized.offers).toHaveLength(1);
     expect(extractIntuiBookingCandidates(fixture,normalized.offers,"test-key").map(c=>c.orderUrl)).toEqual([order]);
   });
+  it("normalizes and maps exactly the eligible Bangkok rows from the sole travelling array",()=>{
+    const rows=Array.from({length:24},(_,i)=>({
+      ...row,info:{...row.info,productid:"mock-"+i,luggage:i===0?0:3,
+        intuiUrlOrderSingle:order+"-"+i},
+    }));
+    const fixture={status:"ok",response:{
+      a:{LocationInfo:{ResortId:123},extra:{info:row.info,pricing:row.pricing}},
+      b:{LocationInfo:{ResortId:456},extra:true},
+      c:{LocationInfo:{ResortId:789},extra:"ignored",travelling:rows},
+    }};
+    const result=normalizeIntuiOffers(fixture,query,{searchRef:"bangkok-shape",retrievedAt:now.toISOString(),passengers:2,luggage:2});
+    expect(result.offers).toHaveLength(23);
+    expect(result.omittedCount).toBe(1);
+    const candidates=extractIntuiBookingCandidates(fixture,result.offers,"test-key");
+    expect(candidates.map(c=>c.orderUrl)).toEqual(rows.slice(1).map(r=>r.info.intuiUrlOrderSingle));
+    expect(candidates[0]?.offer.id).toBe("intui:bangkok-shape:1");
+    const ambiguous={status:"ok",response:{...fixture.response,d:{LocationInfo:{},travelling:rows}}};
+    expect(normalizeIntuiOffers(ambiguous,query,{searchRef:"ambiguous",retrievedAt:now.toISOString(),passengers:2,luggage:2}).status).toBe("malformed_response");
+    expect(extractIntuiBookingCandidates(ambiguous,result.offers,"test-key")).toEqual([]);
+  });
   it("matches only the exact normalized original row and does not leak order URLs into normal offers",()=>{
     const result=normalizeIntuiOffers(body,query,{searchRef:"test",retrievedAt:now.toISOString(),passengers:2,luggage:2});
     expect(result.offers).toHaveLength(1);
