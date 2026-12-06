@@ -31,14 +31,18 @@ export function inspectIntuiEnvelope(body:unknown):IntuiEnvelope {
     for(const raw of Object.values(wrapper)){
       const group=record(raw);
       if(!group)return {kind:"error",reason:"invalid_response_group"};
+      const location=record(group["LocationInfo"]);
+      // Never silently choose between two differently nested quote collections.
+      if(location&&Object.hasOwn(location,"travelling"))return {kind:"error",reason:"invalid_response_group"};
       if(Object.hasOwn(group,"travelling")){
         if(!Array.isArray(group["travelling"]))return {kind:"error",reason:"invalid_response_group"};
         if(rows!==null)return {kind:"error",reason:"ambiguous_travelling_groups"};
         rows=group["travelling"];
       }else{
-        // Official GEO example includes a separate LocationInfo-only group.
-        // Do not guess between multiple priced groups or merge their rows.
-        if(!record(group["LocationInfo"])||Object.keys(group).some(k=>k!=="LocationInfo"))
+        // Bangkok's observed GEO envelope has location-only siblings with
+        // additional metadata. Ignore unknown fields, never read prices or
+        // URLs from them. Only the single top-level travelling array is used.
+        if(!location)
           return {kind:"error",reason:"invalid_response_group"};
       }
     }
@@ -61,7 +65,7 @@ function indexedObject(v:unknown):boolean {
   const obj=record(v);
   if(!obj)return false;
   const keys=Object.keys(obj);
-  return keys.length>0&&keys.every(k=>/^(0|[1-9]\\d{0,8})$/.test(k));
+  return keys.length>0&&keys.every(k=>/^(0|[1-9]\d{0,8})$/.test(k));
 }
 export function summarizeIntuiResponseShape(body:unknown){
   const root=record(body);

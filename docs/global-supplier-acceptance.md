@@ -117,3 +117,14 @@ known-field presence and numeric-index object indicator). No raw field
 names, values, locations, identifiers, credentials or URLs are exposed.
 Parsing behaviour and existing security gates are unchanged. Use the
 summary from the next explicit Bangkok search to choose a precise fix.
+
+## Bangkok observed envelope correction
+The private live shape summary on 2026-12-06 showed three object groups:
+two with LocationInfo and one extra field (no travelling), one with
+LocationInfo, one extra field and a 24-row travelling array. Permit
+location-metadata siblings with extra fields, which are ignored entirely.
+Continue rejecting nonobject groups, missing LocationInfo on siblings,
+nonarray travelling, nested travelling under LocationInfo, and multiple
+top-level travelling arrays. Preserve original row positions and link
+validation. The fixture is synthetic and mirrors only observed structure;
+24 raw rows does not establish eligible quote count or attribution.
