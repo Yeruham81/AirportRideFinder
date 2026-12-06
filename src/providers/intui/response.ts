@@ -20,19 +20,37 @@ const text = (v: unknown): string | null =>
  * { status:"ok", response: { "<route-key>": { LocationInfo, travelling:[...] } } }.
  * Never use the dynamic key as a booking link or as an external identifier.
  */
-export function findIntuiTravelling(body: unknown): unknown[] | null {
-  const root = record(body);
-  if (!root) return null;
-  const wrapper = record(root["response"]);
-  if (wrapper) {
-    const groups = Object.values(wrapper).map(record).filter((x) => x !== null);
-    // Exactly one requested one-way route; reject ambiguous/multiple results.
-    if (groups.length !== 1 || !Array.isArray(groups[0]?.["travelling"])) return null;
-    return groups[0]["travelling"] as unknown[];
+export type IntuiEnvelopeFailure = "invalid_response_root"|"invalid_response_group"|"missing_travelling"|"ambiguous_travelling_groups"|"unexpected_provider_status";
+type IntuiEnvelope = {kind:"ok";rows:unknown[]}|{kind:"error";reason:IntuiEnvelopeFailure};
+export function inspectIntuiEnvelope(body:unknown):IntuiEnvelope {
+  const root=record(body);
+  if(!root)return {kind:"error",reason:"invalid_response_root"};
+  const wrapper=record(root["response"]);
+  if(wrapper){
+    let rows:unknown[]|null=null;
+    for(const raw of Object.values(wrapper)){
+      const group=record(raw);
+      if(!group)return {kind:"error",reason:"invalid_response_group"};
+      if(Object.hasOwn(group,"travelling")){
+        if(!Array.isArray(group["travelling"]))return {kind:"error",reason:"invalid_response_group"};
+        if(rows!==null)return {kind:"error",reason:"ambiguous_travelling_groups"};
+        rows=group["travelling"];
+      }else{
+        // Official GEO example includes a separate LocationInfo-only group.
+        // Do not guess between multiple priced groups or merge their rows.
+        if(!record(group["LocationInfo"])||Object.keys(group).some(k=>k!=="LocationInfo"))
+          return {kind:"error",reason:"invalid_response_group"};
+      }
+    }
+    return rows!==null?{kind:"ok",rows}:{kind:"error",reason:"missing_travelling"};
   }
-  // Legacy documented illustration; maintained only for mock compatibility.
-  const legacy = record(root["LocationInfo"])?.["travelling"];
-  return Array.isArray(legacy) ? legacy : null;
+  // Legacy documented illustration; maintained for mock compatibility.
+  const legacy=record(root["LocationInfo"])?.["travelling"];
+  return Array.isArray(legacy)?{kind:"ok",rows:legacy}:{kind:"error",reason:"missing_travelling"};
+}
+export function findIntuiTravelling(body:unknown):unknown[]|null {
+  const checked=inspectIntuiEnvelope(body);
+  return checked.kind==="ok"?checked.rows:null;
 }
 
 export interface IntuiVehicleDiagnostic {

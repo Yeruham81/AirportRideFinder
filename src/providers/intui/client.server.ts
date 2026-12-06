@@ -9,12 +9,13 @@
  * The documentation labels the search method GET but the concrete PHP example
  * sends JSON via POST with "apikey" in the body; this client follows that example.
  */
-import { parseIntuiResponse, type IntuiParseResult } from "./response";
+import { parseIntuiResponse, inspectIntuiEnvelope, type IntuiEnvelopeFailure, type IntuiParseResult } from "./response";
 import type { IntuiGeoRequest } from "./request";
 import { normalizeIntuiOffers, type IntuiNormalizationContext } from "./normalize";
 import { extractIntuiBookingCandidates, emptyBookingLinkDiagnostics, type BookingLinkDiagnostics, type IntuiBookingCandidate } from "./booking-candidates.server";
 import type { NormalizedTransferOffer } from "@/domain/types";
 
+export const INTUI_MAX_RESPONSE_BYTES=1_000_000;
 export const INTUI_GET_AVAIL_CAR_URL = "https://api.intui.travel/ver1_0/GetAvailCar/";
 
 type IntuiEnvironment = {
@@ -23,7 +24,8 @@ type IntuiEnvironment = {
 };
 
 export type IntuiTransportResult =
-  | { status: "disabled" | "missing_secret" | "unauthorized" | "wrong_params" | "timeout" | "network_error" | "malformed_response" }
+  | { status: "disabled" | "missing_secret" | "unauthorized" | "wrong_params" | "timeout" | "network_error" }
+  | {status:"malformed_response";reason?:IntuiEnvelopeFailure|"response_too_large"|"invalid_json"|"empty_response"}
   | { status: "rate_limited"; retryAfterSeconds: number | null }
   | { status: "http_error"; httpStatus: number }
   | { status: "no_offers" | "unverified_price_contract"; data: IntuiParseResult }
@@ -87,20 +89,44 @@ export async function fetchIntuiGetAvailCar(
       return { status: "rate_limited", retryAfterSeconds };
     }
     if (!response.ok) return { status: "http_error", httpStatus: response.status };
-    const contentLength = Number(response.headers.get("content-length"));
-    if (Number.isFinite(contentLength) && contentLength > 1_000_000) return { status: "malformed_response" };
-    const raw = await response.text();
-    if (raw.length > 1_000_000) return { status: "malformed_response" };
+    const contentLength=Number(response.headers.get("content-length"));
+    if(Number.isFinite(contentLength)&&contentLength>INTUI_MAX_RESPONSE_BYTES){
+      void response.body?.cancel().catch(()=>{});
+      return {status:"malformed_response",reason:"response_too_large"};
+    }
+    if(!response.body)return {status:"malformed_response",reason:"empty_response"};
+    const reader=response.body.getReader(),decoder=new TextDecoder("utf-8",{fatal:true});
+    let raw="",bytes=0;
+    try{
+      while(true){
+        const part=await reader.read();
+        if(part.done)break;
+        bytes+=part.value.byteLength;
+        if(bytes>INTUI_MAX_RESPONSE_BYTES){
+          void reader.cancel().catch(()=>{});
+          return {status:"malformed_response",reason:"response_too_large"};
+        }
+        try{raw+=decoder.decode(part.value,{stream:true});}
+        catch{void reader.cancel().catch(()=>{});return {status:"malformed_response",reason:"invalid_json"};}
+      }
+      try{raw+=decoder.decode();}
+      catch{return {status:"malformed_response",reason:"invalid_json"};}
+    }finally{reader.releaseLock();}
+    if(!raw.trim())return {status:"malformed_response",reason:"empty_response"};
     let body: unknown;
     try {
       body = JSON.parse(raw) as unknown;
     } catch {
-      return { status: "malformed_response" };
+      return { status: "malformed_response",reason:"invalid_json" };
     }
     const parsed = parseIntuiResponse(body, request);
     if (parsed.status === "authorization_error") return { status: "unauthorized" };
     if (parsed.status === "wrong_params") return { status: "wrong_params" };
-    if (parsed.status === "malformed_response") return { status: "malformed_response" };
+    if(parsed.status==="malformed_response"){
+      const root=body!==null&&typeof body==="object"&&!Array.isArray(body)?body as Record<string,unknown>:null;
+      const envelope=inspectIntuiEnvelope(body);
+      return {status:"malformed_response",reason:!root?"invalid_response_root":root["status"]!=="ok"?"unexpected_provider_status":envelope.kind==="error"?envelope.reason:"invalid_response_root"};
+    }
     if (options.normalization && parsed.status === "unverified_price_contract") {
       const normalized = normalizeIntuiOffers(body, request, options.normalization);
       if (normalized.status === "ok") {
