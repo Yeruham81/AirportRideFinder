@@ -44,3 +44,16 @@ amount only, and hide all starting prices under any explicit capacity filter.
 Starting-price-only responses are valid, not an empty result. Fixed affiliate
 link and explicit From/capacity/final-price labels remain unchanged. No extra
 supplier calls when sorting or filtering. Feature flags stay off.
+
+## Stage 4 — acceptance regression
+Mocked upstream HTTP integration exercises the real server route validation,
+Intui parsing, normalization, exact candidate matching, partner conversion,
+and GetTransfer production parsing. Paris multiple priced groups (4/4/48),
+Geneva location-only and empty arrays emit no Intui rows, no link conversion,
+and do not remove GetTransfer results. Tests cover wrong airport, bad zone,
+invalid date/extras, supplier rate limit, conversion failure and disabled flags.
+Browser regression exercises all four providers in one committed search and
+partial failure. Prefer independently resolved airport and geo results; preserve
+legacy locations as labeled limited-provider fallback. No actual supplier API
+calls or affiliate bookings in CI. Live manual acceptance and partner terms
+remain a release prerequisite. No flags changed by this PR.

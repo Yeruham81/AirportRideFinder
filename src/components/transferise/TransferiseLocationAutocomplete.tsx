@@ -117,11 +117,12 @@ export function TransferiseLocationAutocomplete<
   }, [query, cacheKey, term, open, disabled, selected, search, minCharacters, earlySearch, fallbackSearch, forward]);
 
   const suggestions = new Map<string, T>();
-  if (response?.query === cacheKey && response.result.kind === "ok") {
-    for (const place of response.result.places) suggestions.set(place.id, place);
-  }
+  // Independent airport matches must not be hidden by the remote 30-row cap.
   if (early?.query === cacheKey) {
-    for (const place of early.places) if (!suggestions.has(place.id)) suggestions.set(place.id, place);
+    for (const place of early.places) suggestions.set(place.id, place);
+  }
+  if (response?.query === cacheKey && response.result.kind === "ok") {
+    for (const place of response.result.places) if(!suggestions.has(place.id)) suggestions.set(place.id, place);
   }
   if (query.length > 0 && !earlySearch) {
     // A short-query empty reply must not hide known matching database records

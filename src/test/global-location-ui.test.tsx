@@ -32,6 +32,16 @@ describe("Global autocomplete preview",()=>{
     expect(screen.queryByRole("option",{name:/Heathrow Airport/})).not.toBeInTheDocument();
     expect(screen.getByRole("option",{name:/Example Hotel/})).toBeInTheDocument();
   });
+  it("keeps an independently resolved airport visible after a large remote response",async()=>{
+    const many=Array.from({length:35},(_,i)=>({...hotel,id:"geoapify|"+i,name:"Place "+i,label:"Place "+i}));
+    const early=vi.fn(async()=>({kind:"ok" as const,places:[airport]}));
+    const search=vi.fn(async()=>({kind:"ok" as const,places:many}));
+    render(<Harness early={early} search={search} fallback={search}/>);
+    const input=screen.getByRole("combobox");
+    fireEvent.focus(input);fireEvent.change(input,{target:{value:"LHR"}});await tick();
+    expect(screen.getByRole("option",{name:/Heathrow Airport/})).toBeInTheDocument();
+    expect(screen.getAllByRole("option")).toHaveLength(30);
+  });
   it("uses forward geocoding only on explicit action",async()=>{
     const search=vi.fn(async()=>({kind:"ok" as const,places:[]}));
     const fallback=vi.fn(async()=>({kind:"ok" as const,places:[hotel]}));

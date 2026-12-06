@@ -1,4 +1,5 @@
 import type { LiveLocation, LiveProviderId } from "@/domain/live";
+import {quoteReferencePrecision} from "@/domain/global-location";
 import type { GlobalLocation } from "@/domain/global-location";
 import type { CatalogAirport } from "./airport-catalog";
 import { getGlobalGeoapifySuggestions, getLocalAirportSuggestions } from "./global-location.functions";
@@ -42,8 +43,8 @@ export async function searchGlobalSuggestions(
   const existing = legacy.status === "fulfilled" ? legacy.value : null;
   const geo = remote.status === "fulfilled" ? remote.value : null;
   const places = [
+    ...(geo?.kind === "ok" ? geo.places.filter(p=>quoteReferencePrecision(p)!==null).map(p => geoapifyPreview(p, query, mode, countryBias)) : []),
     ...(existing?.kind === "ok" ? existing.places : []),
-    ...(geo?.kind === "ok" ? geo.places.map(p => geoapifyPreview(p, query, mode, countryBias)) : []),
   ];
   if (existing?.kind === "ok" || geo?.kind === "ok") return { kind: "ok", places };
   return { kind: "error", code: geo?.kind === "error" ? geo.code : "unavailable" };

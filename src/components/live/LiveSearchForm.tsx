@@ -74,7 +74,8 @@ export function LiveSearchForm({
   const destinationEarly = useCallback((query: string) => searchLocalAirports(query, from?.global?.countryCode), [from?.global?.countryCode]);
   const pickupFallback = useCallback((query: string) => searchGlobalSuggestions(query, availability.providers, to?.global?.countryCode, "forward"), [availability.providers, to?.global?.countryCode]);
   const destinationFallback = useCallback((query: string) => searchGlobalSuggestions(query, availability.providers, from?.global?.countryCode, "forward"), [availability.providers, from?.global?.countryCode]);
-  const note = (place: LiveLocation) => place.global && !globalQuotes ? "Location preview — quotes not enabled" : null;
+  const note = (place: LiveLocation) => place.global && !globalQuotes ? "Location preview — quotes not enabled" :
+    globalQuotes&&(availability.intuiComparison||availability.getTransferStartingPrices)&&!place.global?"Limited provider coverage":null;
   const hasPreviewSelection = !globalQuotes && (!!from?.global || !!to?.global);
   function edit() {
     edited.current = true;

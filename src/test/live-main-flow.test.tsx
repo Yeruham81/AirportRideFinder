@@ -126,6 +126,42 @@ describe("Public homepage to real-data comparison", () => {
     expect(mocks.comparison).toHaveBeenCalledOnce();
     expect(mocks.quote).toHaveBeenCalledOnce();
   });
+  it("shows all four suppliers together and keeps a partial failure isolated",async()=>{
+    mocks.global=true;
+    const from={...LIVE_FROM,id:"ourairports|2",searchQuery:"GVA",name:"Geneva Airport",timeZone:"Europe/Zurich",refs:{transferise:{id:"airport:2",query:"Geneva"},alps2alps:{id:"airport-1",query:"Geneva"}},global:{source:"ourairports" as const,countryCode:"ch",coords:{lat:46.24,lng:6.11},precision:"airport_reference"}};
+    const to={...LIVE_TO,id:"geoapify|chamonix",searchQuery:"Chamonix",name:"Chamonix",kind:"city",refs:{transferise:{id:"city:10",query:"Chamonix"},alps2alps:{id:"resort-11",query:"Chamonix"}},global:{source:"geoapify" as const,countryCode:"fr",coords:{lat:45.92,lng:6.87},precision:"area"}};
+    mocks.resolve.mockImplementation(async(id:string)=>id===from.id?from:id===to.id?to:null);
+    mocks.alps.mockImplementation(async(query)=>{
+      const params=new URL(buildAlpsPublicQuoteUrl(query,"winter")).searchParams;
+      const quotedAt=Date.now();
+      return {status:"ok",bagMode:"winter",offers:[{id:"vehicle-10",vehicleLabel:"Standard minivan",price:{currency:"EUR",minor:27249},maxPassengers:8,maxLuggage:0,actionable:true,bookingUrl:`https://booking.alps2alps.com/booking/quick-checkout?${params}&vehicle=10`,quotedAt,expiresAt:quotedAt+60000}]};
+    });
+    const gt={status:"ok",offers:[{type:"economy",label:"Economy",category:"economy_sedan",price:{currency:"EUR",minor:1500},priceSource:"min"}]};
+    mocks.comparison.mockImplementationOnce(async()=>{
+      const quotedAt=Date.now();
+      return {intui:{status:"ok",offers:[{id:"intui:all:0",providerId:"intui",vehicleLabel:"Standard sedan",category:"standard_sedan",price:{currency:"EUR",minor:4500},maxPassengers:4,maxLuggage:3,confirmedBags:2,quotedAt,expiresAt:quotedAt+300000,bookingUrl:"https://intui.tpk.lv/mock-only"}]},gettransfer:gt};
+    }).mockResolvedValueOnce({intui:{status:"error",offers:[]},gettransfer:gt});
+    const params={from:from.id,to:to.id,fromq:from.searchQuery,toq:to.searchQuery,date:defaultPickupDate("Europe/Zurich"),time:"14:00",tz:"Europe/Zurich",pax:2,bags:2,currency:"EUR"};
+    const intent=commitGlobalSearch(params);
+    const router=createRouter({routeTree,history:createMemoryHistory({initialEntries:["/search?"+new URLSearchParams({r:intent.r!})]}),context:{queryClient:new QueryClient()}});
+    await router.load();
+    render(<RouterProvider router={router}/>);
+    await screen.findByRole("heading",{name:"3 offers"});
+    for(const name of ["Continue to Transferise","Continue to Alps2Alps","Continue to Intui.travel","Check price on GetTransfer"]){
+      const link=await screen.findByRole("link",{name});
+      expect(link).toHaveAttribute("rel","sponsored noopener noreferrer");
+    }
+    expect(mocks.comparison).toHaveBeenCalledOnce();expect(mocks.quote).toHaveBeenCalledOnce();expect(mocks.alps).toHaveBeenCalledOnce();
+    cleanup();
+    const next=commitGlobalSearch(params);
+    const second=createRouter({routeTree,history:createMemoryHistory({initialEntries:["/search?"+new URLSearchParams({r:next.r!})]}),context:{queryClient:new QueryClient()}});
+    await second.load();render(<RouterProvider router={second}/>);
+    await screen.findByRole("heading",{name:"2 offers"});
+    expect(screen.queryByRole("link",{name:"Continue to Intui.travel"})).not.toBeInTheDocument();
+    expect(screen.getByTestId("gettransfer-starting-price")).toBeInTheDocument();
+    expect(screen.getByText("Some providers could not respond. Available offers are shown below.")).toBeInTheDocument();
+    expect(mocks.comparison).toHaveBeenCalledTimes(2);
+  });
   it("submits canonical locations, queries only on committed searches and keeps filtering local", async () => {
     const router = createRouter({
       routeTree,
