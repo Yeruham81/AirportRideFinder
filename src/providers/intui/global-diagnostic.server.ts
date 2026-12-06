@@ -3,7 +3,7 @@ import { resolveGlobalRecord, type GlobalSelectionIdentity } from "@/search/glob
 import { validateGlobalRoute, type GlobalQuoteInput } from "@/providers/gettransfer/global-query";
 import { buildGlobalIntuiQuery } from "./global-query";
 import { fetchIntuiGetAvailCar } from "./client.server";
-import type { IntuiBookingCandidate } from "./booking-candidates.server";
+import { emptyBookingLinkDiagnostics, type IntuiBookingCandidate } from "./booking-candidates.server";
 import { createIntuiPartnerLinks } from "./travelpayouts-links.server";
 
 // Call only from an authenticated, rate-limited diagnostic. No public adapter
@@ -22,10 +22,11 @@ export async function getGlobalIntuiDiagnostic(input:GlobalQuoteInput&{from:Glob
   const query=buildGlobalIntuiQuery(input,from,to,airportZone);
   if(!query)return {kind:"error" as const,code:"intui_party_currency_or_time_unsupported"};
   let candidates:IntuiBookingCandidate[]=[];
+  let linkDiagnostics=emptyBookingLinkDiagnostics();
   const requestedAt=Date.now();
   const result=await fetchIntuiGetAvailCar(query,{
     timeoutMs:12000,normalization:{searchRef:crypto.randomUUID(),retrievedAt:new Date(requestedAt).toISOString(),passengers:input.adults,luggage:input.luggage},
-    onBookingCandidates:rows=>{candidates=rows;},
+    onBookingCandidates:(rows,diagnostics)=>{candidates=rows;linkDiagnostics=diagnostics;},
   });
   if(result.status==="no_offers")return {kind:"no_offers" as const};
   if(result.status!=="ok")return {kind:"error" as const,code:result.status};
@@ -40,7 +41,7 @@ export async function getGlobalIntuiDiagnostic(input:GlobalQuoteInput&{from:Glob
     category:o.category,label:o.providerVehicleLabel,price:o.price.quotedPrice,
     maxPassengers:o.maxPassengers,maxLuggage:o.maxLuggage,cancellation:o.cancellation,
     fees:o.price.taxesAndFees,actionable:false as const,
-  })),candidateCount:candidates.length,convertedCount:linked.size,
+  })),candidateCount:candidates.length,convertedCount:linked.size,linkDiagnostics,
   // The documented 24h is URL lifetime, not a confirmed price guarantee.
   // Do not expose raw order links or treat link conversion as attribution proof.
   linkChecks:ordered.filter(c=>linked.has(c.orderUrl)).slice(0,10).map(c=>({

@@ -1,6 +1,6 @@
 import {describe,it,expect,vi} from "vitest";
 import {createIntuiPartnerLinks,validIntuiPartnerUrl} from "@/providers/intui/travelpayouts-links.server";
-import {extractIntuiBookingCandidates,validIntuiOrderUrl} from "@/providers/intui/booking-candidates.server";
+import {extractIntuiBookingCandidates,validIntuiOrderUrl,emptyBookingLinkDiagnostics} from "@/providers/intui/booking-candidates.server";
 import {normalizeIntuiOffers} from "@/providers/intui/normalize";
 import {buildGlobalIntuiQuery} from "@/providers/intui/global-query";
 import type {GlobalLocation} from "@/domain/global-location";
@@ -29,6 +29,25 @@ describe("Intui global query and partner links",()=>{
     expect(extractIntuiBookingCandidates(body,result.offers,"test-key").map(x=>x.orderUrl)).toEqual([order]);
     expect(extractIntuiBookingCandidates(body,[{...result.offers[0]!,providerOfferId:"wrong"}],"test-key")).toEqual([]);
     expect(extractIntuiBookingCandidates(body,result.offers,"opaque")).toEqual([]);
+  });
+  it("reports only aggregate rejection reasons, never raw URLs or secrets",()=>{
+    const cases=[
+      [undefined,"missing"],["","empty_or_nonstring"],["bad","invalid_url"],
+      ["http://en.intui.travel/order","insecure_scheme"],
+      ["https://other.example/order","unexpected_host"],
+      ["https://en.intui.travel/","unsafe_url"],
+      ["https://en.intui.travel/order/mock-secret","secret_echo"],
+    ] as const;
+    for(const [url,reason] of cases){
+      const fixture={status:"ok",response:{route:{travelling:[{...row,info:{...row.info,intuiUrlOrderSingle:url}}]}}};
+      const result=normalizeIntuiOffers(fixture,query,{searchRef:"test",retrievedAt:now.toISOString(),passengers:2,luggage:2});
+      const diagnostics=emptyBookingLinkDiagnostics();
+      expect(extractIntuiBookingCandidates(fixture,result.offers,"mock-secret",diagnostics)).toEqual([]);
+      expect(diagnostics[reason]).toBe(1);
+      expect(Object.values(diagnostics).reduce((a,b)=>a+b,0)).toBe(1);
+      expect(JSON.stringify(diagnostics)).not.toContain("mock-secret");
+      expect(JSON.stringify(diagnostics)).not.toContain("https://");
+    }
   });
   it("rejects arbitrary redirect hosts, credentials and insecure links",()=>{
     for(const u of ["http://en.intui.travel/order","https://en.intui.travel.evil.test/order","https://x@en.intui.travel/order","https://en.intui.travel/","https://en.intui.travel/api/key"])expect(validIntuiOrderUrl(u)).toBeNull();
