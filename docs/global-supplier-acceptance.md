@@ -62,3 +62,16 @@ quota. No name-based matching, guessed time zone, or relaxed location precision.
 Explicit preflight error codes distinguish timezone, precision, same location,
 party/extras/currency and date/time validation. No supplier calls on failure.
 https://apidocs.geoapify.com/docs/timezone/
+
+
+## Destination precision and ranking follow-up
+Private destination lookup uses the selected pickup country as a soft
+Geoapify ranking bias and stable local preference. It does not use a
+country filter. Original lookup context is retained for re-resolution.
+Recognized named POI categories and street/suburb/district references
+are permitted for diagnostic price lookup; area references explicitly
+warn that their coordinates are not a confirmed address. Broad
+administrative results and unknown precision remain unsupported and
+are omitted from private suggestions. Exact live Trafalgar Square
+result classification was not captured; verify after deploying.
+No public flags changed, no production price calls during CI.

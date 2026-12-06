@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TransferiseLocationAutocomplete } from "@/components/transferise/TransferiseLocationAutocomplete";
 import type { LiveLocation } from "@/domain/live";
 import { useState } from "react";
+import { preferLocationCountry } from "@/search/global-location-ui";
 import { createAirportCatalog } from "@/search/airport-catalog";
 import snapshot from "@/data/airport-catalog.json";
 
@@ -41,6 +42,12 @@ describe("Global autocomplete preview",()=>{
     fireEvent.click(screen.getByRole("button",{name:"Search full address or name"}));await tick();
     expect(fallback).toHaveBeenCalledWith("Example Hotel");
     expect(screen.getByRole("option",{name:/Example Hotel/})).toBeInTheDocument();
+  });
+  it("prioritizes the pickup country without dropping international destinations",()=>{
+    const us={...hotel,id:"geoapify|us",global:{...airport.global!,countryCode:"us"}};
+    const uk={...hotel,id:"geoapify|uk",global:{...airport.global!,countryCode:"gb"}};
+    expect(preferLocationCountry([us,uk],"gb").map(p=>p.id)).toEqual([uk.id,us.id]);
+    expect(preferLocationCountry([us,uk]).map(p=>p.id)).toEqual([us.id,uk.id]);
   });
   it("validates the committed full dataset and matches benchmark IATA codes",()=>{
     const c=createAirportCatalog(snapshot.rows);
