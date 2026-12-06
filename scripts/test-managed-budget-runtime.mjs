@@ -31,12 +31,27 @@ try {
   for (let i = 0; i < 12; i++) assert.equal((i % 2 ? first : second).previewBudget("search", session, now), true);
   assert.equal(first.previewBudget("search", session, now), false);
   assert.equal(first.previewBudget("search", "raw-token", now), false);
-  first.close(); second.close();
+  // Check opaque preview keys before advancing the synthetic clock past their TTL.
   const db = new DatabaseSync(join(dir, "rate-limits.sqlite"), { readOnly: true });
   try {
     const rows = db.prepare("SELECT key FROM budgets").all();
     assert.ok(rows.some(({key}) => /^preview:search:[a-f0-9]{64}$/.test(key)));
     assert.ok(!JSON.stringify(rows).includes(session));
   } finally { db.close(); }
+  for (let minute = 0; minute < 7; minute++) {
+    const count = minute === 6 ? 8 : 12;
+    for (let i = 0; i < count; i++) assert.equal((i % 2 ? first : second).geocodeBudget(now + minute * 60000), true);
+    assert.equal(first.geocodeBudget(now + minute * 60000), false);
+  }
+  first.close(); second.close();
+  first = createManagedBudgetBridge(dir, secret);
+  assert.equal(first.geocodeBudget(now + 7 * 60000), false);
+  assert.equal(first.geocodeBudget(now + 3600000), true);
+  first.close();
+  const expiredDb = new DatabaseSync(join(dir, "rate-limits.sqlite"), { readOnly: true });
+  try {
+    const rows = expiredDb.prepare("SELECT key FROM budgets").all();
+    assert.ok(!rows.some(({key}) => key.startsWith("preview:search:")));
+  } finally { expiredDb.close(); }
   console.log("PASS managed runtime bridge: shared budgets, opaque preview keys, fail-closed configuration");
 } finally { first?.close(); second?.close(); rmSync(dir, { recursive: true, force: true }); }
