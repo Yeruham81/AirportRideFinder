@@ -15,9 +15,11 @@ terminal pickup coordinates or IANA time zones. Never invent those.
 Use a separate authoritative timezone/terminal-resolution step before
 coordinate supplier queries. Source airport ID is not a supplier ID.
 
-The initial PR builds the deterministic snapshot as a CI artifact and
-tests pure lookup code; the generated global dataset must be reviewed
-and committed as a pinned local asset before runtime integration.
+The deterministic snapshot is committed as src/data/airport-catalog.json.
+The verified snapshot contains 8,925 records in 237 countries and territories,
+including 4,134 with scheduled service. The read-only audit regenerates the
+snapshot from the pinned source and compares it byte-for-byte with the asset.
+The temporary installation workflow has been removed.
 No runtime downloads, client bundles, public RPCs or public UI are changed.
 Future refreshes should be explicit reviewed snapshot updates (not live
 builds against a moving branch). Display source attribution as good practice.
