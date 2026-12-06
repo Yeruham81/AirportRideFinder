@@ -28,7 +28,10 @@ describe("Public airport transfer search form", () => {
     render(<LiveSearchForm availability={availability} />);
     const pickup = screen.getByRole("combobox", { name: "Pickup location" });
     const destination = screen.getByRole("combobox", { name: "Destination" });
+    expect(mocks.catalog).not.toHaveBeenCalled();
+    expect(mocks.search).not.toHaveBeenCalled();
     fireEvent.focus(pickup);
+    expect(mocks.catalog).toHaveBeenCalledOnce();
     fireEvent.change(pickup, { target: { value: "Ant" } });
     fireEvent.click(await screen.findByRole("option", { name: /Antalya Airport/ }));
     fireEvent.focus(destination);
@@ -53,6 +56,11 @@ describe("Public airport transfer search form", () => {
     fireEvent.focus(destination);
     fireEvent.change(destination, { target: { value: "Unknown free text" } });
     expect(screen.getByRole("button", { name: "Search transfers" })).toBeDisabled();
+  });
+  it("does not warm the Alps catalog for a Transferise-only search", () => {
+    render(<LiveSearchForm availability={{ enabled: true, providers: ["transferise"] }} />);
+    fireEvent.focus(screen.getByRole("combobox", { name: "Pickup location" }));
+    expect(mocks.catalog).not.toHaveBeenCalled();
   });
   it("never starts a provider search when public launch is disabled", () => {
     render(<LiveSearchForm availability={{ enabled: false, providers: [] }} />);

@@ -27,6 +27,7 @@ export function TransferiseLocationAutocomplete<
   minCharacters = TRANSFERISE_AUTOCOMPLETE_MIN,
   diagnostics = true,
   onInputChange,
+  onInputFocus,
 }: {
   label: string;
   selected: T | null;
@@ -34,6 +35,7 @@ export function TransferiseLocationAutocomplete<
   minCharacters?: number;
   diagnostics?: boolean;
   onInputChange?: () => void;
+  onInputFocus?: () => void;
   onSelected: (place: T | null) => void;
   search: (
     query: string,
@@ -165,7 +167,10 @@ export function TransferiseLocationAutocomplete<
         placeholder="Start typing an airport, hotel or destination…"
         className="block h-11 w-full rounded-lg border border-input bg-white px-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-primary"
         onChange={(event) => edit(event.target.value)}
-        onFocus={() => setOpen(true)}
+        onFocus={() => {
+          setOpen(true);
+          onInputFocus?.();
+        }}
         onBlur={() => {
           setOpen(false);
           setActive(-1);

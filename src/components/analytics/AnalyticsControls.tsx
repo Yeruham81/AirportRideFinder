@@ -42,12 +42,19 @@ export function AnalyticsControls() {
             Read <a className="underline" href="https://policies.google.com/privacy"
               target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Google's privacy policy</a>.
           </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" className="rounded-lg border border-primary bg-card px-4 py-2 text-sm font-semibold text-primary"
-              onClick={() => choose("denied")}>Reject analytics</button>
-            <button type="button" className="rounded-lg border border-primary bg-card px-4 py-2 text-sm font-semibold text-primary"
-              onClick={() => choose("granted")}>Accept analytics</button>
-            {editing && choice !== null && <button type="button" className="px-3 py-2 text-sm underline" onClick={() => setEditing(false)}>Cancel</button>}
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            {editing ? (
+              <button type="button" className="rounded-lg border border-primary bg-card px-4 py-2 text-sm font-semibold text-primary"
+                onClick={() => choose("denied")}>Reject</button>
+            ) : (
+              <button type="button" className="rounded-lg border border-primary bg-card px-4 py-2 text-sm font-semibold text-primary"
+                onClick={() => setEditing(true)}>Manage</button>
+            )}
+            <button type="button" className={editing
+              ? "rounded-lg border border-primary bg-card px-4 py-2 text-sm font-semibold text-primary"
+              : "rounded-lg border border-primary bg-primary px-6 py-2 text-sm font-bold text-primary-foreground"}
+              onClick={() => choose("granted")}>Accept</button>
+            {editing && <button type="button" className="px-3 py-2 text-sm underline" onClick={() => setEditing(false)}>{choice === null ? "Back" : "Cancel"}</button>}
           </div>
         </section>
       )}

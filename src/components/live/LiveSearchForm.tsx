@@ -47,9 +47,12 @@ export function LiveSearchForm({
   useEffect(() => {
     setZones(transferisePickupZoneOptions());
   }, []);
-  useEffect(() => {
-    if (availability.providers.includes("alps2alps")) void loadLiveAlpsCatalog();
-  }, [availability.providers]);
+  // Warm the shared catalog on location input focus, not on page load.
+  const warmLocationCatalog = useCallback(() => {
+    if (availability.enabled && availability.providers.includes("alps2alps")) {
+      void loadLiveAlpsCatalog().catch(() => {});
+    }
+  }, [availability.enabled, availability.providers]);
   useEffect(() => {
     if (selected && !edited.current) {
       setFrom(selected.from);
@@ -138,6 +141,7 @@ export function LiveSearchForm({
             minCharacters={1}
             diagnostics={false}
             onInputChange={edit}
+            onInputFocus={warmLocationCatalog}
             search={search}
             onSelected={(place) => {
               edit();
@@ -168,6 +172,7 @@ export function LiveSearchForm({
             minCharacters={1}
             diagnostics={false}
             onInputChange={edit}
+            onInputFocus={warmLocationCatalog}
             search={search}
             onSelected={(place) => {
               edit();

@@ -4,13 +4,11 @@ import { LiveSearchForm } from "@/components/live/LiveSearchForm";
 import { LiveResults } from "@/components/live/LiveResults";
 import { livePassengerCount, type LiveLocation, type LiveSearchResponse } from "@/domain/live";
 import { trackTransferEvent } from "@/lib/analytics";
-import { getLiveAdapters } from "@/providers/live-registry";
 import {
   getLiveSearchAvailability,
   searchLiveTransferise,
 } from "@/search/live-transferise.functions";
 import { resolveLiveSelection } from "@/search/live-locations";
-import { searchLiveTransfers } from "@/search/live-orchestrator";
 import {
   buildLiveRequest,
   liveSearchKey,
@@ -62,9 +60,13 @@ function SearchPage() {
     setState({ kind: "loading" });
     let measured = false;
     void (async () => {
-      const [from, to] = await Promise.all([
+      // Load the quote engine only for committed searches, in parallel with
+      // location revalidation.
+      const [from, to, { getLiveAdapters }, { searchLiveTransfers }] = await Promise.all([
         resolveLiveSelection(params.from, params.fromq, availability.providers),
         resolveLiveSelection(params.to, params.toq, availability.providers),
+        import("@/providers/live-registry"),
+        import("@/search/live-orchestrator"),
       ]);
       if (!active || request !== generation.current) return;
       if (!from || !to) {

@@ -35,6 +35,7 @@ const checks = [
   ] },
   { name: "apex redirect", url: "https://airportridefinder.com/", validate: (r) => [
     [[301,308].includes(r.status) && r.headers.get("location")===BASE+"/", "permanent canonical redirect"],
+    [!NOINDEX.test(r.headers.get("x-robots-tag") ?? ""), "no blocking robots header on homepage redirect"],
   ] },
 ];
 
