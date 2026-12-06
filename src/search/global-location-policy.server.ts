@@ -9,3 +9,7 @@ export function globalLocationPreviewEnabled(): boolean {
     process.env["ARF_GEOAPIFY_ENABLED"] === "true" &&
     !!key && /^[A-Za-z0-9_-]{16,128}$/.test(key);
 }
+
+export function globalLocationQuotesEnabled(): boolean {
+  return globalLocationPreviewEnabled() && process.env["ARF_GLOBAL_LOCATION_QUOTES_ENABLED"] === "true";
+}

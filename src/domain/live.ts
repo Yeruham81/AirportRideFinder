@@ -19,8 +19,8 @@ export interface LiveLocation {
   timeZone: string | null;
   searchQuery: string;
   refs: Partial<Record<LiveProviderId, { id: string; query: string }>>;
-  // Preview-only independent location; never a supplier reference.
-  global?: { source: "ourairports" | "geoapify"; countryCode: string; coords: { lat: number; lng: number }; precision: string };
+  // Independent location; never a supplier reference.
+  global?: { source: "ourairports" | "geoapify"; countryCode: string; coords: { lat: number; lng: number }; precision: string; city?: string | null; mode?: "autocomplete" | "forward"; countryBias?: string };
 }
 export interface LiveSearchRequest {
   from: LiveLocation;
@@ -70,4 +70,5 @@ export interface LiveSearchAvailability {
   enabled: boolean;
   providers: LiveProviderId[];
   globalLocationPreview?: boolean;
+  globalLocationQuotes?: boolean;
 }

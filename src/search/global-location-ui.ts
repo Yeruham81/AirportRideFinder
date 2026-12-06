@@ -10,20 +10,20 @@ export function airportPreview(place: CatalogAirport, query: string): LiveLocati
     label: [place.name + " (" + place.iata + ")", place.city, place.countryCode.toUpperCase()].filter(Boolean).join(", "),
     kind: "airport", country: place.countryCode.toUpperCase(), iata: place.iata,
     timeZone: null, searchQuery: query, refs: {},
-    global: { source: place.source, countryCode: place.countryCode, coords: place.coords, precision: place.precision },
+    global: { source: place.source, countryCode: place.countryCode, coords: place.coords, precision: place.precision, city: place.city },
   };
 }
-export function geoapifyPreview(place: GlobalLocation, query: string): LiveLocation {
+export function geoapifyPreview(place: GlobalLocation, query: string, mode: "autocomplete" | "forward" = "autocomplete", countryBias?: string): LiveLocation {
   return {
     id: place.id, name: place.name, label: place.label, kind: place.kind,
     country: place.country ?? place.countryCode.toUpperCase(), iata: null,
     timeZone: place.timeZone, searchQuery: query, refs: {},
-    global: { source: place.source, countryCode: place.countryCode, coords: place.coords, precision: place.precision },
+    global: { source: place.source, countryCode: place.countryCode, coords: place.coords, precision: place.precision, city: place.city, mode, ...(countryBias ? { countryBias } : {}) },
   };
 }
-export function quoteReadyLocation(place: LiveLocation | null): boolean {
-  // No cross-provider mapping in this stage. Never send a global ID as a supplier ID.
-  return !!place && !place.global && Object.keys(place.refs).length > 0;
+export function quoteReadyLocation(place: LiveLocation | null, globalQuotes = false): boolean {
+  // Global selections are resolved and mapped only after a committed search.
+  return !!place && (place.global ? globalQuotes : Object.keys(place.refs).length > 0);
 }
 export async function searchLocalAirports(query: string, countryBias?: string): Promise<LiveLocationSuggestions> {
   if (query.trim().length < 2) return { kind: "ok", places: [] };
@@ -43,7 +43,7 @@ export async function searchGlobalSuggestions(
   const geo = remote.status === "fulfilled" ? remote.value : null;
   const places = [
     ...(existing?.kind === "ok" ? existing.places : []),
-    ...(geo?.kind === "ok" ? geo.places.map(p => geoapifyPreview(p, query)) : []),
+    ...(geo?.kind === "ok" ? geo.places.map(p => geoapifyPreview(p, query, mode, countryBias)) : []),
   ];
   if (existing?.kind === "ok" || geo?.kind === "ok") return { kind: "ok", places };
   return { kind: "error", code: geo?.kind === "error" ? geo.code : "unavailable" };

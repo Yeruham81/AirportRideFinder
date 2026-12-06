@@ -62,6 +62,7 @@ export function LiveSearchForm({
     }
   }, [selected, initial.tz]);
   const preview = availability.globalLocationPreview === true;
+  const globalQuotes = preview && availability.globalLocationQuotes === true;
   const search = useCallback(
     (query: string) => searchLiveLocations(query, availability.providers),
     [availability.providers],
@@ -72,8 +73,8 @@ export function LiveSearchForm({
   const destinationEarly = useCallback((query: string) => searchLocalAirports(query, from?.global?.countryCode), [from?.global?.countryCode]);
   const pickupFallback = useCallback((query: string) => searchGlobalSuggestions(query, availability.providers, to?.global?.countryCode, "forward"), [availability.providers, to?.global?.countryCode]);
   const destinationFallback = useCallback((query: string) => searchGlobalSuggestions(query, availability.providers, from?.global?.countryCode, "forward"), [availability.providers, from?.global?.countryCode]);
-  const note = (place: LiveLocation) => place.global ? "Location preview — quotes not enabled" : null;
-  const hasPreviewSelection = !!from?.global || !!to?.global;
+  const note = (place: LiveLocation) => place.global && !globalQuotes ? "Location preview — quotes not enabled" : null;
+  const hasPreviewSelection = !globalQuotes && (!!from?.global || !!to?.global);
   function edit() {
     edited.current = true;
     setFeedback(null);
@@ -81,7 +82,7 @@ export function LiveSearchForm({
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || !from || !to || !availability.enabled || !quoteReadyLocation(from) || !quoteReadyLocation(to)) return;
+    if (busy || !from || !to || !availability.enabled || !quoteReadyLocation(from, globalQuotes) || !quoteReadyLocation(to, globalQuotes)) return;
     const built = buildLiveRequest(
       {
         from: from.id,

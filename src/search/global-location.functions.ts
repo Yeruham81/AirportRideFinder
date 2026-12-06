@@ -1,11 +1,11 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest, getRequestHeader, setResponseHeader } from "@tanstack/react-start/server";
 import { z } from "zod";
-import { globalLocationPreviewEnabled } from "./global-location-policy.server";
+import { globalLocationPreviewEnabled, globalLocationQuotesEnabled } from "./global-location-policy.server";
 import { consumeManagedGeocodeLookupBudget } from "./managed-budget-bridge.server";
 import { getAirportCatalog } from "./airport-catalog.server";
 import { createManagedGeoapifyClient } from "@/providers/geoapify/client.server";
-import type { GlobalLocationResult } from "@/domain/global-location";
+import type { GlobalLocation, GlobalLocationResult } from "@/domain/global-location";
 import type { CatalogAirport } from "./airport-catalog";
 
 const query = z.string().trim().min(2).max(100);
@@ -39,4 +39,29 @@ export const getGlobalGeoapifySuggestions = createServerFn({ method: "POST" })
       query: data.query, mode: data.mode,
       ...(data.countryBias ? { countryBias: data.countryBias } : {}),
     });
+  });
+
+// Reconstruct a selected record from the immutable local catalogue or an exact
+// Geoapify ID in the original search context. Never accept client coordinates.
+export const resolveGlobalLocation = createServerFn({ method: "POST" })
+  .validator((input: unknown) => z.object({
+    id: z.string().min(1).max(524).regex(/^(?:ourairports\|[1-9]\d{0,15}|geoapify\|[^\u0000-\u001f\u007f]{1,512})$/),
+    query, countryBias: bias, mode: z.enum(["autocomplete", "forward"]),
+  }).strict().parse(input))
+  .handler(async ({ data }): Promise<
+    { kind: "airport"; place: CatalogAirport } | { kind: "geoapify"; place: GlobalLocation } | { kind: "error" }
+  > => {
+    if (guard() || !globalLocationQuotesEnabled()) return { kind: "error" };
+    if (data.id.startsWith("ourairports|")) {
+      const place = getAirportCatalog().resolve(data.id);
+      return place ? { kind: "airport", place } : { kind: "error" };
+    }
+    if (data.query.length < 3) return { kind: "error" };
+    geocoder ??= createManagedGeoapifyClient();
+    const result = await geocoder({
+      query: data.query, mode: data.mode,
+      ...(data.countryBias ? { countryBias: data.countryBias } : {}),
+    });
+    const place = result.kind === "ok" ? result.places.find(p => p.id === data.id) : undefined;
+    return place ? { kind: "geoapify", place } : { kind: "error" };
   });
