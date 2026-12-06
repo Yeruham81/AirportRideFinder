@@ -15,6 +15,7 @@ import {
 import { allowedPublicOrigin, consumePublicSearchBudget } from "./public-search-security.server";
 import { clientBudgetKey } from "./client-identity.server";
 import type { LiveSearchAvailability, LiveProviderId } from "@/domain/live";
+import { globalLocationPreviewEnabled } from "./global-location-policy.server";
 
 function headers() {
   setResponseHeader("Cache-Control", "no-store, private");
@@ -74,7 +75,7 @@ export const getLiveSearchAvailability = createServerFn({ method: "POST" }).hand
     const providers: LiveProviderId[] = [];
     if (transferiseEnabled() && transferiseReady()) providers.push("transferise");
     if (alpsEnabled()) providers.push("alps2alps");
-    return { enabled: providers.length > 0, providers };
+    return { enabled: providers.length > 0, providers, ...(globalLocationPreviewEnabled() ? { globalLocationPreview: true } : {}) };
   },
 );
 
