@@ -27,7 +27,7 @@ afterEach(()=>{delete globals[bridgeKey];vi.unstubAllEnvs();});
 describe("Global comparison gateway",()=>{
   it("defaults off even with private keys and live diagnostics",async()=>{
     expect(await searchGlobalComparison({data:input})).toEqual({intui:{status:"disabled",offers:[]},gettransfer:{status:"disabled",offers:[]}});
-    expect(m.fetch).toHaveBeenCalledWith(input,{intui:false,gettransfer:false});
+    expect(m.fetch).not.toHaveBeenCalled();
   });
   it("requires canonical origin, explicit independent flags and durable budgets",async()=>{
     vi.stubEnv("ARF_MANAGED_INTUI_PUBLIC_ENABLED","true");vi.stubEnv("ARF_MANAGED_GETTRANSFER_STARTING_PRICES_ENABLED","true");

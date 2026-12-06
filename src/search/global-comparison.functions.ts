@@ -26,6 +26,7 @@ export const searchGlobalComparison=createServerFn({method:"POST"})
       return {intui:empty("error"),gettransfer:empty("error")};
     const i=intuiComparisonEnabled(),g=getTransferStartingPricesEnabled();
     const allowed={intui:i&&consumeManagedIntuiBudget(),gettransfer:g&&consumeManagedGetTransferBudget()};
+    if(!allowed.intui&&!allowed.gettransfer)return {intui:empty(i?"rate_limited":"disabled"),gettransfer:empty(g?"rate_limited":"disabled")};
     const result=await fetchGlobalComparison(data,allowed).catch(()=>({intui:empty("error"),gettransfer:empty("error")}));
     return {intui:allowed.intui?result.intui:empty(i?"rate_limited":"disabled"),
       gettransfer:allowed.gettransfer?result.gettransfer:empty(g?"rate_limited":"disabled")};

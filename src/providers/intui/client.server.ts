@@ -66,6 +66,7 @@ export async function fetchIntuiGetAvailCar(
     [request.gpsLngR, request.gpsLngEnd].some((n) => !Number.isFinite(n) || Math.abs(n) > 180)
   ) return { status: "wrong_params" };
 
+  if(options.strictComparison&&options.requestMode==="IG")return {status:"wrong_params"};
   const wire=options.requestMode==="IG"?buildIntuiIgWireRequest(request,options.expectedAirportIata):request;
   if(!wire)return {status:"wrong_params"};
 
@@ -127,7 +128,6 @@ export async function fetchIntuiGetAvailCar(
     } catch {
       return { status: "malformed_response",reason:"invalid_json" };
     }
-    if(options.strictComparison&&options.requestMode==="IG")return {status:"wrong_params"};
     if(options.strictComparison&&(body as Record<string,unknown>|null)?.["status"]==="ok"){
       const envelope=inspectIntuiComparisonEnvelope(body,options.expectedAirportIata);
       if(envelope.kind==="error")return {status:"malformed_response",reason:envelope.reason};
