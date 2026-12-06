@@ -104,6 +104,7 @@ export function GlobalSupplierDiagnostic(){
         <h3 className="font-semibold">Intui.travel</h3>
         {intui.kind==="ok"?<>
           <p>{intui.offers.length} normalized quotes · {intui.candidateCount} candidate links · {intui.convertedCount} converted URLs</p>
+          {Object.values(intui.linkDiagnostics).some(n=>n>0)&&<p className="text-sm">Link rejection counts: {Object.entries(intui.linkDiagnostics).filter(([,n])=>n>0).map(([reason,n])=>reason+": "+n).join(" · ")}</p>}
           <p className="text-xs text-muted-foreground">Conversion does not verify itinerary or commission. Inspect links manually, without placing a booking.</p>
           {intui.linkChecks.map((p,i)=><div key={i} className="flex flex-wrap items-center justify-between gap-2 text-sm"><span>{p.category} · {formatMoney(p.price)}</span>{clock<p.linkExpiresAt?<a href={p.partnerUrl} target="_blank" rel="sponsored noopener noreferrer" referrerPolicy="no-referrer" className="underline">Inspect tracked link</a>:<span>Link expired</span>}</div>)}
         </>:<p role="status">Diagnostic: {intui.kind}{intui.kind==="error"?" · "+intui.code:""}</p>}

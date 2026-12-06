@@ -75,3 +75,12 @@ administrative results and unknown precision remain unsupported and
 are omitted from private suggestions. Exact live Trafalgar Square
 result classification was not captured; verify after deploying.
 No public flags changed, no production price calls during CI.
+
+## Booking link rejection diagnostic
+A live GEO London check returned 62 normalized quotes but zero accepted links.
+Private preview now reports aggregate rejection reasons for the documented
+intuiUrlOrderSingle field. No raw URL, hostname from unknown domains, token,
+response payload, or identifier is returned. Existing URL restrictions remain.
+This distinguishes absent fields from invalid URLs, blocked hosts/schemes,
+credential echoes and original-row mismatch. Real cause requires a new manual
+search after deployment. No new environment settings or public activation.

@@ -12,7 +12,7 @@
 import { parseIntuiResponse, type IntuiParseResult } from "./response";
 import type { IntuiGeoRequest } from "./request";
 import { normalizeIntuiOffers, type IntuiNormalizationContext } from "./normalize";
-import { extractIntuiBookingCandidates, type IntuiBookingCandidate } from "./booking-candidates.server";
+import { extractIntuiBookingCandidates, emptyBookingLinkDiagnostics, type BookingLinkDiagnostics, type IntuiBookingCandidate } from "./booking-candidates.server";
 import type { NormalizedTransferOffer } from "@/domain/types";
 
 export const INTUI_GET_AVAIL_CAR_URL = "https://api.intui.travel/ver1_0/GetAvailCar/";
@@ -42,7 +42,7 @@ export async function fetchIntuiGetAvailCar(
     normalization?: IntuiNormalizationContext | undefined;
     signal?: AbortSignal | undefined;
     /** Internal server-only observer. Never include raw URLs in the legacy result. */
-    onBookingCandidates?: (candidates: IntuiBookingCandidate[]) => void;
+    onBookingCandidates?: (candidates: IntuiBookingCandidate[], diagnostics: BookingLinkDiagnostics) => void;
   } = {},
 ): Promise<IntuiTransportResult> {
   const env = options.env ?? process.env;
@@ -104,7 +104,11 @@ export async function fetchIntuiGetAvailCar(
     if (options.normalization && parsed.status === "unverified_price_contract") {
       const normalized = normalizeIntuiOffers(body, request, options.normalization);
       if (normalized.status === "ok") {
-        options.onBookingCandidates?.(extractIntuiBookingCandidates(body,normalized.offers,apiKey));
+        if(options.onBookingCandidates){
+          const diagnostics=emptyBookingLinkDiagnostics();
+          const candidates=extractIntuiBookingCandidates(body,normalized.offers,apiKey,diagnostics);
+          options.onBookingCandidates(candidates,diagnostics);
+        }
         return { status: "ok", offers: normalized.offers, omittedCount: normalized.omittedCount };
       }
     }
